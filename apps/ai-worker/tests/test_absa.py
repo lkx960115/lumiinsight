@@ -113,6 +113,50 @@ class AbsaTest(unittest.TestCase):
         sentiment, _, _ = window_polarity("客厅亮度可以，不刺眼", "刺眼")
         self.assertNotEqual("neg", sentiment)
 
+    def test_glare_belongs_to_brightness_not_flicker(self):
+        """D3：「太亮刺眼」应记在亮度，不再被频闪吸走。"""
+        rows = [{"id": 1, "content": "卧室用这款太亮，躺床上刺眼"}]
+        result = analyze_reviews(rows, ASPECTS)
+        got = by_name(result["items"][0])
+        self.assertIn("亮度", got)
+        self.assertEqual("neg", got["亮度"]["sentiment"])
+        self.assertNotIn("频闪", got)
+
+    def test_light_leak_and_uneven_hit_brightness(self):
+        """D4：漏光 / 出光不均应命中亮度并判负向。"""
+        texts = [
+            "灯罩边上漏光，站着能看见一圈亮边",
+            "出光不均匀，靠墙那边明显暗",
+            "亮度不均匀，一半亮一半暗",
+            "边缘有暗区，拼缝那块明显暗",
+        ]
+        for text in texts:
+            with self.subTest(text=text):
+                result = analyze_reviews([{"id": 1, "content": text}], ASPECTS)
+                got = by_name(result["items"][0])
+                self.assertIn("亮度", got)
+                self.assertEqual("neg", got["亮度"]["sentiment"])
+
+    def test_flicker_aspect_still_works(self):
+        """D3 改动不得破坏频闪方面本身。"""
+        rows = [{"id": 1, "content": "灯有明显频闪，晚上看着累"}]
+        result = analyze_reviews(rows, ASPECTS)
+        got = by_name(result["items"][0])
+        self.assertEqual("neg", got["频闪"]["sentiment"])
+
+    def test_plain_flicker_word_is_negative(self):
+        """D5：单独出现「频闪」也须判负向，不能只在「明显频闪」时才认。"""
+        rows = [{"id": 1, "content": "灯有频闪，晚上看着累"}]
+        result = analyze_reviews(rows, ASPECTS)
+        self.assertEqual("neg", by_name(result["items"][0])["频闪"]["sentiment"])
+
+    def test_flicker_negation_still_positive(self):
+        """D5 修复不得把「无频闪」「没有频闪」判成负向。"""
+        for text in ["这款灯无频闪，看着舒服", "没有明显频闪，护眼还行"]:
+            with self.subTest(text=text):
+                result = analyze_reviews([{"id": 1, "content": text}], ASPECTS)
+                self.assertEqual("pos", by_name(result["items"][0])["频闪"]["sentiment"])
+
     def test_unique_reviews_collapses_duplicates(self):
         from app.absa import unique_reviews, copy_by_content
 

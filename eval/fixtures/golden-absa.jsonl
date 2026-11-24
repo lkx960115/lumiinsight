@@ -29,3 +29,7 @@
 {"id": "log-pos", "content": "物流很快，隔天就到了", "aspects": [{"name": "物流", "sentiment": "pos"}]}
 {"id": "log-neg-slow", "content": "物流太慢，一直不更新", "aspects": [{"name": "物流", "sentiment": "neg"}]}
 {"id": "log-neg-damage", "content": "物流破损，外箱都凹了", "aspects": [{"name": "物流", "sentiment": "neg"}]}
+{"id": "flicker-neg-plain", "content": "灯有频闪，晚上看着累", "aspects": [{"name": "频闪", "sentiment": "neg"}]}
+{"id": "flicker-neg-visible", "content": "用手机拍能看到明显频闪", "aspects": [{"name": "频闪", "sentiment": "neg"}]}
+{"id": "flicker-neg-shimmer", "content": "开灯后一直闪烁，眼睛不舒服", "aspects": [{"name": "频闪", "sentiment": "neg"}]}
+{"id": "flicker-pos-none", "content": "这款灯无频闪，看着舒服", "aspects": [{"name": "频闪", "sentiment": "pos"}]}

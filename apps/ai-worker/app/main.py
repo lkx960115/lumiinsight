@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
 from app.absa import analyze_reviews
 from app.alert import write_alerts
 from app.ask import answer_question
+from app.attribution import attribute_aspects
 from app.clean import clean_reviews
 from app.llm import embed_texts
 from app.report_summary import rewrite_sections
@@ -78,6 +79,7 @@ class WorkerHandler(BaseHTTPRequestHandler):
             "/v1/jobs/ask",
             "/v1/jobs/alert",
             "/v1/jobs/report_summary",
+            "/v1/jobs/attribute",
         }:
             self._send(404, {"code": "NOT_FOUND", "message": "not found"})
             return
@@ -138,6 +140,24 @@ class WorkerHandler(BaseHTTPRequestHandler):
                     "jobId": data.get("jobId"),
                     "projectId": data.get("projectId"),
                     "sections": result.get("sections") or [],
+                    "source": result.get("source") or "rule",
+                    "usage": result.get("usage") or {},
+                },
+            )
+            return
+        if path == "/v1/jobs/attribute":
+            items = data.get("items") if isinstance(data.get("items"), list) else []
+            llm = data.get("llm") if isinstance(data.get("llm"), dict) else None
+            options = data.get("options") if isinstance(data.get("options"), dict) else None
+            result = attribute_aspects(items, llm, options)
+            self._send(
+                200,
+                {
+                    "code": "0",
+                    "message": "已生成 %s 个方面的归因" % len(result.get("items") or []),
+                    "jobId": data.get("jobId"),
+                    "projectId": data.get("projectId"),
+                    "items": result.get("items") or [],
                     "source": result.get("source") or "rule",
                     "usage": result.get("usage") or {},
                 },
