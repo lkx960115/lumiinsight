@@ -139,7 +139,7 @@
 
     <el-card class="block">
       <template #header>爆品拆解</template>
-      <p class="muted">选一个竞品，按方面看它靠什么卖、本品缺哪几句原话。名称要和评论里的商品名对得上。</p>
+      <p class="muted">跟页头「洞察月份」联动。选一个竞品，按方面看它靠什么卖、本品缺哪几句原话。名称要和评论里的商品名对得上。</p>
       <div v-if="competitorNames.length" class="toolbar">
         <el-select v-model="hitRival" placeholder="选择竞品" style="width: 220px" @change="loadHit">
           <el-option v-for="name in competitorNames" :key="name" :label="name" :value="name" />
@@ -692,7 +692,7 @@ async function loadReportMonths() {
 
 /** 依赖页头「洞察月份」的面板：先定月份再拉 */
 async function loadMonthPanels() {
-  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts()])
+  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts(), loadHit()])
 }
 
 function deliveryFromRow(row: any) {
@@ -767,7 +767,7 @@ async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
   if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadHit()])
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview()])
   await loadReportMonths()
   await loadMonthPanels()
   if (reportMonth.value) {
@@ -883,7 +883,12 @@ async function loadHit() {
   }
   hitLoading.value = true
   try {
-    const { data } = await http.get(`/projects/${id}/hit-teardown`, { params: { rival: hitRival.value } })
+    const { data } = await http.get(`/projects/${id}/hit-teardown`, {
+      params: {
+        rival: hitRival.value,
+        month: reportMonth.value || undefined,
+      },
+    })
     hit.value = data.data
     if (data.data?.rival) hitRival.value = data.data.rival
   } catch {
@@ -942,7 +947,7 @@ async function onReportMonthChange() {
     moodKey.value = reportMonth.value
     month.value = reportMonth.value
   }
-  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts()])
+  await loadMonthPanels()
   if (reportMonth.value) {
     searchReviews()
   }

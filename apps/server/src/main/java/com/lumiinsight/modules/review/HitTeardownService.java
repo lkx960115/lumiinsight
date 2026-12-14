@@ -15,6 +15,7 @@ import com.lumiinsight.modules.review.mapper.ReviewMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,11 +47,19 @@ public class HitTeardownService {
     }
 
     public HitTeardown teardown(Long projectId, String rival) {
+        return teardown(projectId, rival, null);
+    }
+
+    public HitTeardown teardown(Long projectId, String rival, String month) {
         projectService.requireVisible(projectId);
-        return teardownUnchecked(projectId, rival);
+        return teardownUnchecked(projectId, rival, month);
     }
 
     public HitTeardown teardownUnchecked(Long projectId, String rival) {
+        return teardownUnchecked(projectId, rival, null);
+    }
+
+    public HitTeardown teardownUnchecked(Long projectId, String rival, String monthRaw) {
         Project project = projectMapper.selectById(projectId);
         List<String> rivals = competitorsOf(project);
         String ownName = ownNameOf(project);
@@ -65,11 +74,17 @@ public class HitTeardownService {
                     .aspects(List.of())
                     .build();
         }
+        YearMonth focus = parseMonth(monthRaw);
         List<Review> counted = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
                         .eq(Review::getProjectId, projectId)
                         .eq(Review::getCounted, 1)
         );
+        if (focus != null) {
+            counted = counted.stream()
+                    .filter(review -> focus.equals(monthOf(review)))
+                    .toList();
+        }
         Map<Long, Review> byId = new HashMap<>();
         List<Review> ownReviews = new ArrayList<>();
         Map<String, List<Review>> rivalReviews = new LinkedHashMap<>();
@@ -100,13 +115,25 @@ public class HitTeardownService {
                 .toList();
         List<String> present = rivals.stream().filter(name -> !rivalReviews.get(name).isEmpty()).toList();
         if (present.isEmpty()) {
+            if (focus != null && counted.isEmpty()) {
+                return HitTeardown.builder()
+                        .rival(rivals.get(0))
+                        .ownName(ownName)
+                        .rivals(rivals)
+                        .headline("")
+                        .message(focus.getMonthValue() + " 月还没有有效评论可拆。换一个月，或先同步评价并完成清洗并分析。")
+                        .productNames(productNames)
+                        .aspects(List.of())
+                        .build();
+            }
             String seen = productNames.isEmpty() ? "还没有带商品名的评论" : ("评论里现在有：" + String.join("、", productNames));
+            String monthHint = focus == null ? "" : (focus.getMonthValue() + " 月");
             return HitTeardown.builder()
                     .rival(rivals.get(0))
                     .ownName(ownName)
                     .rivals(rivals)
                     .headline("")
-                    .message("竞品「" + rivals.get(0) + "」和评论商品名对不上。" + seen + "。把竞品改成其中的名字，或同步/导入带竞品商品名的评论。")
+                    .message("竞品「" + rivals.get(0) + "」和" + monthHint + "评论商品名对不上。" + seen + "。把竞品改成其中的名字，或同步/导入带竞品商品名的评论。")
                     .productNames(productNames)
                     .aspects(List.of())
                     .build();
@@ -156,12 +183,15 @@ public class HitTeardownService {
             aspects = new ArrayList<>(aspects.subList(0, 8));
         }
         if (aspects.isEmpty()) {
+            String emptyMsg = focus == null
+                    ? "竞品原评还没有可拆的方面。请先清洗并分析。"
+                    : (focus.getMonthValue() + " 月竞品原评还没有可拆的方面。换一个月，或先清洗并分析。");
             return HitTeardown.builder()
                     .rival(selected)
                     .ownName(ownName)
                     .rivals(rivals)
                     .headline("")
-                    .message("竞品原评还没有可拆的方面。请先清洗并分析。")
+                    .message(emptyMsg)
                     .productNames(productNames)
                     .aspects(List.of())
                     .build();
@@ -242,6 +272,24 @@ public class HitTeardownService {
             return true;
         }
         return left.getReviewTime().isAfter(right.getReviewTime());
+    }
+
+    private static YearMonth parseMonth(String monthRaw) {
+        if (!StringUtils.hasText(monthRaw)) {
+            return null;
+        }
+        try {
+            return YearMonth.parse(monthRaw.trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static YearMonth monthOf(Review review) {
+        if (review == null || review.getReviewTime() == null) {
+            return null;
+        }
+        return YearMonth.from(review.getReviewTime());
     }
 
     private static String quoteOf(Review review) {

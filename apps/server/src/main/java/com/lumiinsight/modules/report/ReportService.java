@@ -247,7 +247,7 @@ public class ReportService {
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true, period);
         briefAttrCacheService.save(projectId, period, attrs);
         sections = insertAttribution(sections, attrs, evidence);
-        sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null), evidence);
+        sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null, period.toString()), evidence);
         sections = insertMood(sections, moodTimelineService.timelineUnchecked(projectId), evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {

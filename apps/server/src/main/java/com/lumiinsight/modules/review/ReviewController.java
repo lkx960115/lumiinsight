@@ -52,9 +52,10 @@ public class ReviewController {
     @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
     public ApiResult<HitTeardown> hitTeardown(
             @PathVariable Long projectId,
-            @RequestParam(required = false) String rival
+            @RequestParam(required = false) String rival,
+            @RequestParam(required = false) String month
     ) {
-        return ApiResult.ok(hitTeardownService.teardown(projectId, rival));
+        return ApiResult.ok(hitTeardownService.teardown(projectId, rival, month));
     }
 
     @GetMapping("/mood-timeline")
