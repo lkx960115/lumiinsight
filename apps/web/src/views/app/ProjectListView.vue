@@ -55,7 +55,7 @@
     </div>
 
     <el-dialog v-model="visible" :title="form.id ? '编辑项目' : '新建项目'" width="560px">
-      <el-form label-width="90px">
+      <el-form label-width="100px">
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="品类"><el-input v-model="form.category" /></el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
@@ -70,6 +70,10 @@
             <el-checkbox label="douyin">抖音</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
+        <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -79,8 +83,8 @@
 
     <el-dialog v-model="guideVisible" title="怎么走一遍" width="560px">
       <ol class="guide-steps">
-        <li>新建项目。用样例时，主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。</li>
-        <li>进入项目，点「同步四个平台」，等评价写入后再清洗并分析。</li>
+        <li>新建项目。用样例时，主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。要用数据服务真拉时，在系统管理配好服务，并填各平台商品ID。</li>
+        <li>进入项目，点「同步四个平台」，等评价写入后再清洗并分析。没配齐时仍是样例。</li>
         <li>点「清洗并分析」。可以离开页面，稍后再回来看结果。</li>
         <li>看图表、按月走势和原评。评论列表可改成「按意思找」。</li>
         <li>侧栏「报告」打开结论，点「查看原评」核对原文。摘要和建议会带原评，配了摘要模型时更像顾问口吻。报告有「问原评」一节，竞品可按方面、按月对照。项目详情口碑预警会提示负向变多、新槽点和声量骤降；右侧可点「问原评」，只根据本项目原评回答，关掉后再打开还能看到问过的。</li>
@@ -110,6 +114,12 @@ const visible = ref(false)
 const guideVisible = ref(false)
 const competitorsText = ref('')
 const keywordsText = ref('')
+const emptyChannelProducts = () => ({
+  jd: '',
+  taobao: '',
+  douyin: '',
+  xiaohongshu: '',
+})
 const form = reactive<any>({
   id: null,
   name: '',
@@ -117,6 +127,7 @@ const form = reactive<any>({
   brand: '',
   mainModel: '',
   platforms: [] as string[],
+  channelProducts: emptyChannelProducts(),
 })
 
 async function load() {
@@ -138,10 +149,25 @@ function guideThenCreate() {
 function openEdit(row?: any) {
   if (row) {
     Object.assign(form, row)
+    const products = row.channelProducts || {}
+    form.channelProducts = {
+      jd: products.jd || '',
+      taobao: products.taobao || '',
+      douyin: products.douyin || '',
+      xiaohongshu: products.xiaohongshu || '',
+    }
     competitorsText.value = (row.competitors || []).join(',')
     keywordsText.value = (row.keywords || []).join(',')
   } else {
-    Object.assign(form, { id: null, name: '', category: '', brand: '', mainModel: '', platforms: [] })
+    Object.assign(form, {
+      id: null,
+      name: '',
+      category: '',
+      brand: '',
+      mainModel: '',
+      platforms: [],
+      channelProducts: emptyChannelProducts(),
+    })
     competitorsText.value = ''
     keywordsText.value = ''
   }
@@ -161,6 +187,12 @@ async function save() {
     competitors: split(competitorsText.value),
     keywords: split(keywordsText.value),
     platforms: form.platforms,
+    channelProducts: {
+      jd: form.channelProducts?.jd || '',
+      taobao: form.channelProducts?.taobao || '',
+      douyin: form.channelProducts?.douyin || '',
+      xiaohongshu: form.channelProducts?.xiaohongshu || '',
+    },
   }
   if (form.id) await http.put(`/projects/${form.id}`, payload)
   else {

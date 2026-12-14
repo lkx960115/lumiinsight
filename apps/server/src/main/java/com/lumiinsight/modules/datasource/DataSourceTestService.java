@@ -15,7 +15,6 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.net.URI;
-import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -63,7 +62,7 @@ public class DataSourceTestService {
             throw BizException.of("VALIDATION_ERROR", "目前只支持 GET 接口");
         }
         String token = adminService.decryptToken(provider);
-        String url = buildUrl(provider, channel, token, productId.trim(), 1);
+        String url = DataSourceFetchService.buildUrl(provider, channel, token, productId.trim(), 1);
 
         int httpStatus = 0;
         String body = null;
@@ -195,34 +194,6 @@ public class DataSourceTestService {
         } catch (Exception e) {
             throw BizException.of("VALIDATION_ERROR", "字段映射不是合法 JSON");
         }
-    }
-
-    private static String buildUrl(DataSourceProvider provider, DataSourceChannel channel,
-                                   String token, String productId, int page) {
-        StringBuilder sb = new StringBuilder(provider.getBaseUrl()).append(channel.getEndpointPath());
-        String template = channel.getRequestTemplate();
-        String extra = "";
-        if (StringUtils.hasText(template)) {
-            extra = template
-                    .replace("${productId}", encode(productId))
-                    .replace("${page}", String.valueOf(page))
-                    .replace("${pageSize}", String.valueOf(channel.getPageSize() == null ? 0 : channel.getPageSize()))
-                    .trim();
-            while (extra.startsWith("?") || extra.startsWith("&")) {
-                extra = extra.substring(1);
-            }
-        }
-        boolean hasQuery = sb.indexOf("?") >= 0;
-        if (!extra.isEmpty()) {
-            sb.append(hasQuery ? '&' : '?').append(extra);
-            hasQuery = true;
-        }
-        sb.append(hasQuery ? '&' : '?').append("token=").append(encode(token));
-        return sb.toString();
-    }
-
-    private static String encode(String value) {
-        return URLEncoder.encode(value == null ? "" : value, StandardCharsets.UTF_8);
     }
 
     private static String mask(String text, String token) {

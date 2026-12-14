@@ -13,4 +13,8 @@ public class ChannelShopView {
     private String status;
     private long volume;
     private LocalDateTime lastSyncedAt;
+    /** live=数据服务真拉；sample=未配时用样例 */
+    private String source;
+    private String productId;
+    private boolean liveReady;
 }

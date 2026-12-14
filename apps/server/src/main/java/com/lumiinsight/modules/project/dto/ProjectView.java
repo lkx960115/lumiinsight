@@ -6,6 +6,7 @@ import lombok.Data;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -18,6 +19,7 @@ public class ProjectView {
     private List<String> competitors;
     private List<String> keywords;
     private List<String> platforms;
+    private Map<String, String> channelProducts;
     private LocalDate timeStart;
     private LocalDate timeEnd;
     private Long ownerId;

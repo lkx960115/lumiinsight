@@ -193,7 +193,7 @@
 
     <el-card class="block">
       <template #header>店铺同步</template>
-      <p class="muted">已连接京东、淘宝、抖音、小红书本店。点同步拉取最新评价；完成后请点清洗并分析。也可以导入评价表。</p>
+      <p class="muted">{{ syncHint }}</p>
       <div class="toolbar">
         <el-upload :show-file-list="false" :http-request="upload" accept=".xlsx,.xls,.csv">
           <el-button v-permission="'import:execute'" text>导入文件</el-button>
@@ -207,7 +207,7 @@
         <el-table-column label="店铺" min-width="180">
           <template #default="{ row }">{{ row.shopName }}</template>
         </el-table-column>
-        <el-table-column label="状态" min-width="200">
+        <el-table-column label="状态" min-width="220">
           <template #default="{ row }">
             <span class="status-text" :class="{ 'is-ok': row.status === 'READY', 'is-bad': row.status === 'FAILED' }">
               {{ shopStatusLabel(row) }}
@@ -393,7 +393,7 @@
     </el-drawer>
 
     <el-dialog v-model="editVisible" title="编辑项目" width="560px">
-      <el-form label-width="90px">
+      <el-form label-width="100px">
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="品类"><el-input v-model="form.category" /></el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
@@ -408,6 +408,10 @@
             <el-checkbox label="douyin">抖音</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
+        <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -471,6 +475,12 @@ const form = reactive({
   brand: '',
   mainModel: '',
   platforms: [] as string[],
+  channelProducts: {
+    jd: '',
+    taobao: '',
+    douyin: '',
+    xiaohongshu: '',
+  },
 })
 let pollTimer: ReturnType<typeof setInterval> | null = null
 const competitorNames = computed(() => {
@@ -480,6 +490,13 @@ const competitorNames = computed(() => {
 const competitorNote = computed(() => {
   if (!competitorNames.value.length) return ''
   return ' · 竞品 ' + competitorNames.value.join('、')
+})
+const syncHint = computed(() => {
+  const rows = shops.value || []
+  if (rows.some((row) => row.liveReady)) {
+    return '已填商品ID且配好数据服务的平台会真拉评价；未填的会跳过。完成后请点清洗并分析。也可以导入评价表。'
+  }
+  return '系统管理配好数据服务，并在项目里填各平台商品ID后，同步会真拉评价；现在未配齐时仍写入样例。也可以导入评价表。完成后请点清洗并分析。'
 })
 const runningJob = computed(() => {
   const pipe = pipeline.records[0]
@@ -607,6 +624,11 @@ function openEdit() {
   form.brand = row.brand || ''
   form.mainModel = row.mainModel || ''
   form.platforms = [...(row.platforms || [])]
+  const products = row.channelProducts || {}
+  form.channelProducts.jd = products.jd || ''
+  form.channelProducts.taobao = products.taobao || ''
+  form.channelProducts.douyin = products.douyin || ''
+  form.channelProducts.xiaohongshu = products.xiaohongshu || ''
   competitorsText.value = competitorNames.value.join(',')
   keywordsText.value = (row.keywords || []).join(',')
   editVisible.value = true
@@ -621,6 +643,12 @@ async function saveProject() {
     competitors: splitNames(competitorsText.value),
     keywords: splitNames(keywordsText.value),
     platforms: form.platforms,
+    channelProducts: {
+      jd: form.channelProducts.jd,
+      taobao: form.channelProducts.taobao,
+      douyin: form.channelProducts.douyin,
+      xiaohongshu: form.channelProducts.xiaohongshu,
+    },
   })
   ElMessage.success('已保存')
   editVisible.value = false
@@ -800,11 +828,26 @@ function shopStatusLabel(row: { status?: string; volume?: number }) {
   return '已授权'
 }
 
-function shopNote(row: { status?: string; volume?: number }) {
-  if (row.status === 'IMPORTING') return '正在拉取评价'
+function shopNote(row: {
+  status?: string
+  volume?: number
+  liveReady?: boolean
+  productId?: string
+}) {
+  if (row.status === 'IMPORTING') {
+    return row.liveReady ? '正在从数据服务拉取' : '正在拉取评价'
+  }
+  const parts: string[] = []
   const n = Number(row.volume) || 0
-  if (n > 0) return n + ' 条'
-  return '等待首次同步'
+  parts.push(n > 0 ? n + ' 条' : '等待首次同步')
+  if (row.liveReady) {
+    parts.push('走数据服务')
+  } else if (row.productId) {
+    parts.push('未配数据服务，同步用样例')
+  } else {
+    parts.push('未填商品ID，同步用样例')
+  }
+  return parts.join(' · ')
 }
 
 async function loadPipeline() {

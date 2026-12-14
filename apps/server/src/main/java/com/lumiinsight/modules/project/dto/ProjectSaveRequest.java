@@ -5,6 +5,7 @@ import lombok.Data;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 @Data
 public class ProjectSaveRequest {
@@ -16,6 +17,7 @@ public class ProjectSaveRequest {
     private List<String> competitors;
     private List<String> keywords;
     private List<String> platforms;
+    private Map<String, String> channelProducts;
     private LocalDate timeStart;
     private LocalDate timeEnd;
     private List<Long> memberIds;

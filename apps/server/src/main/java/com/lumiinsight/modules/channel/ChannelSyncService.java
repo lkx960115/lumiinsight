@@ -5,6 +5,7 @@ import com.lumiinsight.common.security.SecurityUtils;
 import com.lumiinsight.infra.minio.ObjectStorage;
 import com.lumiinsight.modules.audit.AuditService;
 import com.lumiinsight.modules.channel.dto.ChannelShopView;
+import com.lumiinsight.modules.datasource.DataSourceFetchService;
 import com.lumiinsight.modules.importdata.ImportService;
 import com.lumiinsight.modules.importdata.PlatformNormalizer;
 import com.lumiinsight.modules.importdata.ReviewImportRow;
@@ -29,6 +30,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executor;
 
 @Service
@@ -44,6 +46,7 @@ public class ChannelSyncService {
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
     private final Executor importExecutor;
+    private final DataSourceFetchService dataSourceFetchService;
 
     public ChannelSyncService(
             ProjectService projectService,
@@ -53,7 +56,8 @@ public class ChannelSyncService {
             ObjectStorage objectStorage,
             ObjectMapper objectMapper,
             AuditService auditService,
-            @Qualifier("importExecutor") Executor importExecutor
+            @Qualifier("importExecutor") Executor importExecutor,
+            DataSourceFetchService dataSourceFetchService
     ) {
         this.projectService = projectService;
         this.importService = importService;
@@ -63,10 +67,12 @@ public class ChannelSyncService {
         this.objectMapper = objectMapper;
         this.auditService = auditService;
         this.importExecutor = importExecutor;
+        this.dataSourceFetchService = dataSourceFetchService;
     }
 
     public List<ChannelShopView> shops(Long projectId) {
         Project project = projectService.requireVisible(projectId);
+        Map<String, String> products = channelProductsOf(project);
         Map<String, Long> volumes = new LinkedHashMap<>();
         Map<String, LocalDateTime> synced = new LinkedHashMap<>();
         List<Review> rows = reviewMapper.selectList(new LambdaQueryWrapper<Review>()
@@ -90,12 +96,18 @@ public class ChannelSyncService {
             if (running != null && "SYNC".equals(running.getType()) && runningPlatforms(running).contains(platform)) {
                 status = "IMPORTING";
             }
+            boolean hasRoute = dataSourceFetchService.liveRoute(platform).isPresent();
+            String productId = products.getOrDefault(platform, "");
+            boolean liveReady = hasRoute && StringUtils.hasText(productId);
             out.add(ChannelShopView.builder()
                     .platform(platform)
                     .shopName(shopName(project, platform))
                     .status(status)
                     .volume(volume)
                     .lastSyncedAt(synced.get(platform))
+                    .source(liveReady ? "live" : "sample")
+                    .productId(productId)
+                    .liveReady(liveReady)
                     .build());
         }
         return out;
@@ -109,10 +121,14 @@ public class ChannelSyncService {
         List<String> platforms = StringUtils.hasText(platform)
                 ? List.of(PlatformNormalizer.normalize(platform))
                 : new ArrayList<>(PLATFORMS);
-        byte[] bytes = rewriteCatalog(project);
+        boolean live = useLive(project, platforms);
         String filename = filenameOf(platforms);
-        String objectKey = "imports/" + projectId + "/sync-" + System.currentTimeMillis() + ".csv";
-        objectStorage.put(objectKey, bytes, "text/csv");
+        String objectKey = "imports/" + projectId + "/sync-" + System.currentTimeMillis() + (live ? ".live" : ".csv");
+        if (!live) {
+            objectStorage.put(objectKey, rewriteCatalog(project), "text/csv");
+        } else {
+            objectStorage.put(objectKey, "live".getBytes(StandardCharsets.UTF_8), "text/plain");
+        }
         ImportJob job = new ImportJob();
         job.setProjectId(projectId);
         job.setType("SYNC");
@@ -122,18 +138,131 @@ public class ChannelSyncService {
         job.setTotalRows(0);
         job.setSuccessRows(0);
         job.setFailRows(0);
-        job.setMessage(platforms.size() == 1
+        job.setMessage(live
+                ? (platforms.size() == 1
+                ? "正在从数据服务拉" + platformLabel(platforms.get(0)) + "…"
+                : "正在从数据服务拉京东、淘宝、抖音、小红书…")
+                : (platforms.size() == 1
                 ? "正在连接" + platformLabel(platforms.get(0)) + "…"
-                : "正在连接京东、淘宝、抖音、小红书…");
+                : "正在连接京东、淘宝、抖音、小红书…"));
         job.setCreatedBy(SecurityUtils.requireUser().getUserId());
         importJobMapper.insert(job);
         auditService.record("channel.sync", "import_job", filename);
         Long jobId = job.getId();
-        importExecutor.execute(() -> run(jobId, platforms));
+        boolean liveRun = live;
+        importExecutor.execute(() -> {
+            if (liveRun) {
+                runLive(jobId, platforms);
+            } else {
+                runSample(jobId, platforms);
+            }
+        });
         return job;
     }
 
-    private void run(Long jobId, List<String> platforms) {
+    private boolean useLive(Project project, List<String> platforms) {
+        if (!dataSourceFetchService.anyLiveRoute()) {
+            return false;
+        }
+        Map<String, String> products = channelProductsOf(project);
+        for (String platform : platforms) {
+            if (dataSourceFetchService.liveRoute(platform).isPresent() && StringUtils.hasText(products.get(platform))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void runLive(Long jobId, List<String> platforms) {
+        ImportJob job = importJobMapper.selectById(jobId);
+        if (job == null) {
+            return;
+        }
+        Project project = projectService.requireVisible(job.getProjectId());
+        Map<String, String> products = channelProductsOf(project);
+        String productName = StringUtils.hasText(project.getMainModel()) ? project.getMainModel().trim() : project.getName();
+        job.setStatus("IMPORTING");
+        importJobMapper.updateById(job);
+        int inserted = 0;
+        int duplicate = 0;
+        int fail = 0;
+        int skipped = 0;
+        List<String> notes = new ArrayList<>();
+        try {
+            for (String platform : platforms) {
+                pause();
+                job.setMessage("正在从数据服务拉" + platformLabel(platform) + "…");
+                importJobMapper.updateById(job);
+                Optional<DataSourceFetchService.Route> route = dataSourceFetchService.liveRoute(platform);
+                String productId = products.getOrDefault(platform, "");
+                if (route.isEmpty()) {
+                    skipped++;
+                    notes.add(platformLabel(platform) + " 未配数据服务，已跳过");
+                    job.setMessage(String.join("；", notes));
+                    importJobMapper.updateById(job);
+                    continue;
+                }
+                if (!StringUtils.hasText(productId)) {
+                    skipped++;
+                    notes.add(platformLabel(platform) + " 未填商品ID，已跳过");
+                    job.setMessage(String.join("；", notes));
+                    importJobMapper.updateById(job);
+                    continue;
+                }
+                List<ReviewImportRow> rows = dataSourceFetchService.pull(
+                        route.get(), productId, productName, project.getId(), jobId
+                );
+                int platformNew = 0;
+                int platformDup = 0;
+                int platformFail = 0;
+                for (ReviewImportRow row : rows) {
+                    try {
+                        ImportService.WriteResult result = importService.writeRow(job, row);
+                        if (result == ImportService.WriteResult.INSERTED) {
+                            inserted++;
+                            platformNew++;
+                        } else {
+                            duplicate++;
+                            platformDup++;
+                        }
+                    } catch (Exception e) {
+                        fail++;
+                        platformFail++;
+                    }
+                }
+                notes.add(platformLabel(platform) + " " + (platformNew + platformDup) + " 条"
+                        + (platformNew > 0 ? "，新增 " + platformNew : "，已是最新")
+                        + (platformFail > 0 ? "，丢掉 " + platformFail : ""));
+                job.setSuccessRows(inserted);
+                job.setFailRows(fail);
+                job.setTotalRows(inserted + duplicate + fail);
+                job.setMessage(String.join("；", notes));
+                importJobMapper.updateById(job);
+            }
+            job.setStatus("READY");
+            if (inserted == 0 && fail == 0 && skipped == platforms.size()) {
+                job.setMessage("没有可拉的平台。请在项目里填各平台商品ID，并在系统管理配好数据服务。");
+            } else if (inserted == 0 && fail == 0) {
+                job.setMessage(notes.isEmpty() ? "已是最新，没有新评价" : String.join("；", notes));
+            } else if (fail == 0) {
+                job.setMessage("已从数据服务同步，新增 " + inserted + " 条"
+                        + (skipped > 0 ? "；部分平台已跳过" : ""));
+            } else {
+                job.setMessage("新增 " + inserted + " 条，丢掉 " + fail + " 条");
+            }
+            importJobMapper.updateById(job);
+        } catch (BizException e) {
+            job.setStatus("FAILED");
+            job.setMessage(e.getMessage());
+            importJobMapper.updateById(job);
+        } catch (Exception e) {
+            job.setStatus("FAILED");
+            job.setMessage("同步没有完成，请稍后重试");
+            importJobMapper.updateById(job);
+        }
+    }
+
+    private void runSample(Long jobId, List<String> platforms) {
         ImportJob job = importJobMapper.selectById(jobId);
         if (job == null) {
             return;
@@ -197,6 +326,29 @@ public class ChannelSyncService {
             job.setStatus("FAILED");
             job.setMessage("同步没有完成，请稍后重试");
             importJobMapper.updateById(job);
+        }
+    }
+
+    private Map<String, String> channelProductsOf(Project project) {
+        if (project == null || !StringUtils.hasText(project.getChannelProducts())) {
+            return Map.of();
+        }
+        try {
+            Map<String, String> raw = objectMapper.readValue(project.getChannelProducts(), new TypeReference<>() {
+            });
+            if (raw == null || raw.isEmpty()) {
+                return Map.of();
+            }
+            Map<String, String> out = new LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : raw.entrySet()) {
+                if (!StringUtils.hasText(entry.getKey()) || !StringUtils.hasText(entry.getValue())) {
+                    continue;
+                }
+                out.put(entry.getKey().trim().toLowerCase(), entry.getValue().trim());
+            }
+            return out;
+        } catch (Exception e) {
+            return Map.of();
         }
     }
 

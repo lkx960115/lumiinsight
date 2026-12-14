@@ -39,9 +39,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class ProjectService {
@@ -253,6 +256,7 @@ public class ProjectService {
         project.setCompetitors(writeJson(req.getCompetitors()));
         project.setKeywords(writeJson(req.getKeywords()));
         project.setPlatforms(writeJson(req.getPlatforms()));
+        project.setChannelProducts(writeMap(req.getChannelProducts()));
         project.setTimeStart(req.getTimeStart());
         project.setTimeEnd(req.getTimeEnd());
     }
@@ -270,6 +274,7 @@ public class ProjectService {
                 .competitors(readJson(p.getCompetitors()))
                 .keywords(readJson(p.getKeywords()))
                 .platforms(readJson(p.getPlatforms()))
+                .channelProducts(readMap(p.getChannelProducts()))
                 .timeStart(p.getTimeStart())
                 .timeEnd(p.getTimeEnd())
                 .ownerId(p.getOwnerId())
@@ -286,6 +291,23 @@ public class ProjectService {
         }
     }
 
+    private String writeMap(Map<String, String> map) {
+        try {
+            Map<String, String> cleaned = new LinkedHashMap<>();
+            if (map != null) {
+                for (Map.Entry<String, String> entry : map.entrySet()) {
+                    if (!StringUtils.hasText(entry.getKey()) || !StringUtils.hasText(entry.getValue())) {
+                        continue;
+                    }
+                    cleaned.put(entry.getKey().trim().toLowerCase(), entry.getValue().trim());
+                }
+            }
+            return objectMapper.writeValueAsString(cleaned);
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
     private List<String> readJson(String json) {
         if (json == null || json.isBlank()) {
             return List.of();
@@ -295,6 +317,19 @@ public class ProjectService {
             });
         } catch (Exception e) {
             return List.of();
+        }
+    }
+
+    private Map<String, String> readMap(String json) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, String> raw = objectMapper.readValue(json, new TypeReference<>() {
+            });
+            return raw == null ? Map.of() : raw;
+        } catch (Exception e) {
+            return Map.of();
         }
     }
 }
