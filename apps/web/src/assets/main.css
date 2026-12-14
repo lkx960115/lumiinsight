@@ -544,41 +544,234 @@ h2 {
   line-height: 1.7;
 }
 
-button.overview-stat.brief-pick {
-  display: block;
-  width: 100%;
-  margin: 0;
-  border: 0;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-}
-
-button.overview-stat.brief-pick:hover,
-button.overview-stat.brief-pick.is-on {
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-
-.brief-signal {
+.brief-dash {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.brief-dash-top {
+  display: flex;
+  align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 24px;
 }
 
-.brief-signal p {
-  margin: 0;
+.brief-dash-lead {
   flex: 1;
+  min-width: 0;
 }
 
-.brief-signal.is-on p {
+.brief-kicker {
+  margin: 0 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.brief-hero {
+  margin: 0 0 10px;
+  font-family: var(--font-head);
+  font-size: 30px;
+  line-height: 1.25;
+  letter-spacing: var(--tracking-head);
+}
+
+.brief-hero-quote {
+  margin: 0;
+  max-width: 42em;
+  color: var(--ink-2);
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.brief-gauge {
+  --pct: 0;
+  position: relative;
+  flex-shrink: 0;
+  width: 112px;
+  height: 112px;
+}
+
+.brief-gauge-ring {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: conic-gradient(var(--neg) calc(var(--pct) * 1%), var(--line) 0);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 10px), #000 calc(100% - 9px));
+}
+
+.brief-gauge-num {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.brief-gauge-num strong {
+  font-family: var(--font-head);
+  font-size: 26px;
+  line-height: 1;
   color: var(--ink);
+}
+
+.brief-gauge-num small {
+  font-size: 14px;
   font-weight: 600;
 }
 
-.brief-signal .row-actions {
-  flex-shrink: 0;
+.brief-gauge-num span {
+  margin-top: 4px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.brief-dash-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 20px;
+}
+
+.brief-rank {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brief-issue {
+  display: grid;
+  grid-template-columns: minmax(72px, 88px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brief-issue:hover,
+.brief-issue.is-on {
+  border-color: var(--line-strong);
+  background: var(--bg);
+}
+
+.brief-issue b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.brief-issue em {
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.brief-track {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+
+.brief-track > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--neg);
+}
+
+.brief-plats .brief-track > i {
+  background: var(--ink-soft);
+}
+
+.brief-sigs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brief-sig {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  width: 100%;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.brief-sig:hover,
+.brief-sig.is-on {
+  border-color: var(--line-strong);
+  background: var(--paper);
+}
+
+.brief-sig-tag {
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+
+.brief-sig strong {
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.45;
+}
+
+.brief-plats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.brief-plat {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px 10px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--paper);
+}
+
+.brief-plat span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.brief-plat strong {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.brief-plat .brief-track {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 860px) {
+  .brief-dash-top {
+    flex-direction: column;
+  }
+
+  .brief-dash-main {
+    grid-template-columns: 1fr;
+  }
 }
 
 .overview-grid {

@@ -51,36 +51,65 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">跟页头「洞察月份」联动。生成本月洞察后，差评会收成具体问题类；还没生成时先按方面排。点一条，标题和原话跟着换，评论也会筛到对应方面。</p>
+      <p class="muted">打开先看这一屏。点问题或预警 / 爆品 / 突发，标题和原话跟着换，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
-          <h3 class="brief-title">{{ picked.title }}</h3>
-          <p v-if="picked.quote" class="brief-quote">「{{ picked.quote }}」</p>
-          <p v-else class="muted">这条还没有原话。</p>
-          <p class="muted">{{ briefWhen }}</p>
-          <div class="overview-stats">
-            <button
-              v-for="item in brief?.issues || []"
-              :key="item.key"
-              type="button"
-              class="overview-stat brief-pick"
-              :class="{ 'is-on': issueCardOn(item) }"
-              @click="pickBrief(item)"
-            >
-              <strong>{{ item.count }}</strong>
-              <span>{{ item.name }}</span>
-            </button>
-          </div>
-          <p v-if="platformLine" class="muted">{{ platformLine }}</p>
-          <div
-            v-for="item in brief?.signals || []"
-            :key="item.key"
-            class="report-claim brief-signal"
-            :class="{ 'is-on': item.key === briefKey }"
-          >
-            <p><span class="cell-note">{{ item.name }}</span> {{ item.title }}</p>
-            <div class="row-actions">
-              <el-button text @click="pickBrief(item)">看这条</el-button>
+          <div class="brief-dash">
+            <div class="brief-dash-top">
+              <div class="brief-dash-lead">
+                <p class="brief-kicker">{{ briefWhen }}</p>
+                <h3 class="brief-hero">{{ picked.title }}</h3>
+                <p v-if="picked.quote" class="brief-hero-quote">「{{ picked.quote }}」</p>
+                <p v-else class="muted">这条还没有原话。</p>
+              </div>
+              <div class="brief-gauge" :style="{ '--pct': brief?.negPercent ?? 0 }">
+                <div class="brief-gauge-ring" aria-hidden="true" />
+                <div class="brief-gauge-num">
+                  <strong>{{ brief?.negPercent ?? 0 }}<small>%</small></strong>
+                  <span>负向占比</span>
+                </div>
+              </div>
+            </div>
+            <div class="brief-dash-main">
+              <div class="brief-rank">
+                <button
+                  v-for="item in brief?.issues || []"
+                  :key="item.key"
+                  type="button"
+                  class="brief-issue"
+                  :class="{ 'is-on': issueCardOn(item) }"
+                  @click="pickBrief(item)"
+                >
+                  <b>{{ item.name }}</b>
+                  <div class="brief-track" aria-hidden="true">
+                    <i :style="{ width: issueBarWidth(item.count) }" />
+                  </div>
+                  <em>{{ item.count }}</em>
+                </button>
+                <p v-if="!(brief?.issues || []).length" class="muted">还没有成类的问题。请先清洗并分析，或生成本月洞察做归并。</p>
+              </div>
+              <div class="brief-sigs">
+                <button
+                  v-for="item in brief?.signals || []"
+                  :key="item.key"
+                  type="button"
+                  class="brief-sig"
+                  :class="{ 'is-on': item.key === briefKey }"
+                  @click="pickBrief(item)"
+                >
+                  <span class="brief-sig-tag">{{ item.name }}</span>
+                  <strong>{{ item.title }}</strong>
+                </button>
+              </div>
+            </div>
+            <div v-if="(brief?.platforms || []).length" class="brief-plats">
+              <div v-for="item in brief.platforms" :key="item.platform" class="brief-plat">
+                <span>{{ platformLabel(item.platform) }}</span>
+                <strong>{{ item.count }}</strong>
+                <div class="brief-track" aria-hidden="true">
+                  <i :style="{ width: platformBarWidth(item.count) }" />
+                </div>
+              </div>
             </div>
           </div>
         </template>
@@ -603,13 +632,25 @@ const briefWhen = computed(() => {
   const parts = []
   if (row.monthLabel) parts.push(row.monthLabel)
   parts.push('声量 ' + (row.counted || 0))
-  parts.push('负向 ' + (row.negPercent ?? 0) + '%')
   return parts.join(' · ')
 })
-const platformLine = computed(() => {
+const issueMax = computed(() => {
+  const rows = brief.value?.issues || []
+  let max = 0
+  for (const row of rows) {
+    const n = Number(row.count) || 0
+    if (n > max) max = n
+  }
+  return Math.max(1, max)
+})
+const platformMax = computed(() => {
   const rows = brief.value?.platforms || []
-  if (!rows.length) return ''
-  return rows.map((item: { platform: string; count: number }) => platformLabel(item.platform) + ' ' + item.count).join(' · ')
+  let max = 0
+  for (const row of rows) {
+    const n = Number(row.count) || 0
+    if (n > max) max = n
+  }
+  return Math.max(1, max)
 })
 const moodPoint = computed(() => {
   const points = mood.value?.points || []
@@ -664,6 +705,16 @@ function reviewQueryParams() {
 function pickBrief(item: { key: string; aspect?: string }) {
   briefKey.value = item.key
   if (item.aspect) onSelectAspect(item.aspect)
+}
+
+function issueBarWidth(count: number) {
+  const n = Number(count) || 0
+  return Math.max(8, Math.round((n / issueMax.value) * 100)) + '%'
+}
+
+function platformBarWidth(count: number) {
+  const n = Number(count) || 0
+  return Math.max(8, Math.round((n / platformMax.value) * 100)) + '%'
 }
 
 function issueCardOn(item: { key: string; aspect?: string }) {
