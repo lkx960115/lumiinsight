@@ -49,19 +49,32 @@ public class ReviewQueryService {
     }
 
     public ProjectOverview overview(Long projectId) {
+        return overview(projectId, null);
+    }
+
+    public ProjectOverview overview(Long projectId, String month) {
         projectService.requireVisible(projectId);
-        return overviewUnchecked(projectId);
+        return overviewUnchecked(projectId, month);
     }
 
     public ProjectOverview overviewUnchecked(Long projectId) {
+        return overviewUnchecked(projectId, null);
+    }
+
+    public ProjectOverview overviewUnchecked(Long projectId, String monthRaw) {
+        YearMonth focus = parseMonth(monthRaw);
         long imported = reviewMapper.selectCount(
                 new LambdaQueryWrapper<Review>().eq(Review::getProjectId, projectId)
         );
-        List<Review> counted = reviewMapper.selectList(
+        List<Review> allCounted = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
                         .eq(Review::getProjectId, projectId)
                         .eq(Review::getCounted, 1)
         );
+        // 按月情感走势始终看全量，方便点月份切换；有效评论/情感/方面跟洞察月份走
+        List<Review> counted = focus == null
+                ? allCounted
+                : allCounted.stream().filter(review -> focus.equals(monthOf(review))).toList();
         long pos = 0;
         long neg = 0;
         long neu = 0;
@@ -114,11 +127,11 @@ public class ReviewQueryService {
         aspects.sort(Comparator.comparingLong(ProjectOverview.AspectItem::getTotal).reversed());
         List<ProjectOverview.MonthItem> months = new ArrayList<>();
         Map<String, long[]> byMonth = new java.util.TreeMap<>();
-        for (Review review : counted) {
+        for (Review review : allCounted) {
             if (review.getReviewTime() == null || !StringUtils.hasText(review.getSentiment())) {
                 continue;
             }
-            String key = review.getReviewTime().getYear() + "-" + String.format("%02d", review.getReviewTime().getMonthValue());
+            String key = YearMonth.from(review.getReviewTime()).toString();
             long[] bucket = byMonth.computeIfAbsent(key, ignored -> new long[3]);
             if ("pos".equals(review.getSentiment())) {
                 bucket[0]++;
@@ -147,6 +160,24 @@ public class ReviewQueryService {
                 .aspects(aspects)
                 .months(months)
                 .build();
+    }
+
+    private static YearMonth parseMonth(String monthRaw) {
+        if (!StringUtils.hasText(monthRaw)) {
+            return null;
+        }
+        try {
+            return YearMonth.parse(monthRaw.trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static YearMonth monthOf(Review review) {
+        if (review == null || review.getReviewTime() == null) {
+            return null;
+        }
+        return YearMonth.from(review.getReviewTime());
     }
 
     public Page<ReviewView> page(

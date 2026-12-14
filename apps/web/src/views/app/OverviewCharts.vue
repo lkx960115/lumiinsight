@@ -53,7 +53,7 @@ type Overview = {
 }
 
 const props = defineProps<{ overview: Overview | null }>()
-const emit = defineEmits<{ 'select-aspect': [name: string] }>()
+const emit = defineEmits<{ 'select-aspect': [name: string]; 'select-month': [month: string] }>()
 
 const pieEl = ref<HTMLElement | null>(null)
 const barEl = ref<HTMLElement | null>(null)
@@ -95,7 +95,7 @@ type EChartsLike = {
   setOption: (opt: unknown, notMerge?: boolean) => void
   resize: () => void
   dispose: () => void
-  on: (event: string, handler: (params: { name?: string }) => void) => void
+  on: (event: string, handler: (params: { name?: string; dataIndex?: number }) => void) => void
   off: (event: string) => void
 }
 
@@ -221,6 +221,12 @@ function render() {
   }
   if (trendEl.value && hasMonths.value) {
     trendChart = trendChart || api.init(trendEl.value)
+    trendChart.off('click')
+    trendChart.on('click', (params) => {
+      const idx = typeof params.dataIndex === 'number' ? params.dataIndex : -1
+      const raw = months.value[idx]?.label
+      if (raw) emit('select-month', raw)
+    })
     const labels = months.value.map((item) => monthLabel(item.label))
     trendChart.setOption({
       textStyle: { color: c.ink, fontFamily: fontBody },

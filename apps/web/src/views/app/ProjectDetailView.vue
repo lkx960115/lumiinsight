@@ -197,8 +197,8 @@
 
     <el-card class="block">
       <template #header>评论概览</template>
-      <p class="muted">按有效评论统计，重复/广告/过短不计入图表。点方面条可看对应原评；有评论时间时会显示按月走势。</p>
-      <OverviewCharts :overview="overview" @select-aspect="onSelectAspect" />
+      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月；按月情感仍是全量走势，点某一月可切换洞察月份。点方面条可看对应原评。</p>
+      <OverviewCharts :overview="overview" @select-aspect="onSelectAspect" @select-month="pickOverviewMonth" />
     </el-card>
 
     <el-card class="block">
@@ -692,7 +692,7 @@ async function loadReportMonths() {
 
 /** 依赖页头「洞察月份」的面板：先定月份再拉 */
 async function loadMonthPanels() {
-  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts(), loadHit()])
+  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts(), loadHit(), loadOverview()])
 }
 
 function deliveryFromRow(row: any) {
@@ -767,7 +767,7 @@ async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
   if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview()])
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews()])
   await loadReportMonths()
   await loadMonthPanels()
   if (reportMonth.value) {
@@ -923,11 +923,19 @@ function briefPicksHas(key: string, row: any) {
 
 async function loadOverview() {
   try {
-    const { data } = await http.get(`/projects/${id}/overview`)
+    const { data } = await http.get(`/projects/${id}/overview`, {
+      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+    })
     overview.value = data.data
   } catch {
     overview.value = null
   }
+}
+
+async function pickOverviewMonth(raw: string) {
+  if (!raw || reportMonth.value === raw) return
+  reportMonth.value = raw
+  await onReportMonthChange()
 }
 
 async function loadLatestReport() {
