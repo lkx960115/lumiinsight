@@ -125,7 +125,7 @@
 
     <el-card class="block">
       <template #header>口碑预警</template>
-      <p class="muted">对照最近一个月和上一月。方面负向突然变多、新出现的槽点、有效评论明显变少，会出现在这里。每次对照的结论和原评会留在本项目，方便复盘。没有评论时间时无法对照。</p>
+      <p class="muted">跟页头「洞察月份」联动：对照所选月和上一月。方面负向突然变多、新出现的槽点、有效评论明显变少，会出现在这里。每次对照的结论和原评会留在本项目，方便复盘。没有评论时间时无法对照。</p>
       <div v-loading="alertsLoading">
         <p v-if="!alertsLoading && !alerts.length" class="muted">最近没有需要盯的变化。请先同步评价并完成清洗并分析。</p>
         <div v-for="item in alerts" :key="(item.kind || 'neg_spike') + ':' + (item.aspect || '') + ':' + (item.recentLabel || '')" class="report-claim">
@@ -760,13 +760,16 @@ async function load() {
   project.value = data.data
   if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
   await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief(), loadHit(), loadMood()])
-  loadAlerts()
 }
 
 async function loadAlerts() {
   alertsLoading.value = true
   try {
-    const { data } = await http.get(`/projects/${id}/alerts`, { timeout: 120000, silent: true } as any)
+    const { data } = await http.get(`/projects/${id}/alerts`, {
+      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+      timeout: 120000,
+      silent: true,
+    } as any)
     alerts.value = data.data || []
   } catch {
     alerts.value = []
@@ -926,7 +929,7 @@ async function onReportMonthChange() {
     moodKey.value = reportMonth.value
     month.value = reportMonth.value
   }
-  await Promise.all([loadLatestReport(), loadBrief(), loadMood()])
+  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts()])
   if (reportMonth.value) {
     searchReviews()
   }
@@ -1230,6 +1233,7 @@ onMounted(async () => {
   await loadPacks()
   await load()
   await loadReportMonths()
+  await loadAlerts()
   if (runningJob.value) {
     watchingJobId.value = Number(runningJob.value.id) || null
     startPoll()

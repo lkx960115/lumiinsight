@@ -81,8 +81,13 @@ public class AlertService {
     }
 
     public List<AlertView> list(Long projectId) {
+        return list(projectId, null);
+    }
+
+    public List<AlertView> list(Long projectId, String monthRaw) {
         projectService.requireVisible(projectId);
-        List<AlertView> live = detect(projectId);
+        YearMonth focus = parseMonth(monthRaw);
+        List<AlertView> live = detect(projectId, focus);
         List<AlertHistory> saved = load(projectId);
         if (!live.isEmpty()) {
             if (stale(live, saved)) {
@@ -96,7 +101,7 @@ public class AlertService {
         return merge(live, saved);
     }
 
-    private List<AlertView> detect(Long projectId) {
+    private List<AlertView> detect(Long projectId, YearMonth focus) {
         List<Review> counted = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
                         .eq(Review::getProjectId, projectId)
@@ -140,9 +145,13 @@ public class AlertService {
                 bucket.pos++;
             }
         }
-        YearMonth latest = YearMonth.from(maxDate);
+        YearMonth latest = focus != null ? focus : YearMonth.from(maxDate);
+        if (focus != null && !countedByMonth.containsKey(latest.format(MONTH))) {
+            return List.of();
+        }
         YearMonth previous = latest.minusMonths(1);
-        boolean splitSameMonth = YearMonth.from(minDate).equals(latest);
+        // 指定洞察月份时固定对照「该月 vs 上一月」；未指定且数据都在一个月里才切半月对照
+        boolean splitSameMonth = focus == null && YearMonth.from(minDate).equals(latest);
         List<Candidate> hits = new ArrayList<>();
         if (!splitSameMonth) {
             Candidate volume = volumeDrop(countedByMonth, latest, previous);
@@ -357,6 +366,17 @@ public class AlertService {
         }
         return item.recentLabel + "「" + item.aspect + "」负向 " + item.recentNeg
                 + " 条，" + item.previousLabel + " " + item.previousNeg + " 条。" + cited;
+    }
+
+    private static YearMonth parseMonth(String monthRaw) {
+        if (!StringUtils.hasText(monthRaw)) {
+            return null;
+        }
+        try {
+            return YearMonth.parse(monthRaw.trim());
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static String monthLabel(String raw) {
