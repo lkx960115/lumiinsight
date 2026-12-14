@@ -22,6 +22,7 @@ import com.lumiinsight.modules.report.dto.ReportView;
 import com.lumiinsight.modules.report.entity.Report;
 import com.lumiinsight.modules.report.mapper.ReportMapper;
 import com.lumiinsight.modules.review.AttributionService;
+import com.lumiinsight.modules.review.BriefAttrCacheService;
 import com.lumiinsight.modules.review.BriefService;
 import com.lumiinsight.modules.review.HitTeardownService;
 import com.lumiinsight.modules.review.MoodTimelineService;
@@ -79,6 +80,7 @@ public class ReportService {
     private final AttributionService attributionService;
     private final HitTeardownService hitTeardownService;
     private final MoodTimelineService moodTimelineService;
+    private final BriefAttrCacheService briefAttrCacheService;
 
     public ReportService(
             ReportMapper reportMapper,
@@ -98,7 +100,8 @@ public class ReportService {
             BriefService briefService,
             AttributionService attributionService,
             HitTeardownService hitTeardownService,
-            MoodTimelineService moodTimelineService
+            MoodTimelineService moodTimelineService,
+            BriefAttrCacheService briefAttrCacheService
     ) {
         this.reportMapper = reportMapper;
         this.projectMapper = projectMapper;
@@ -118,6 +121,7 @@ public class ReportService {
         this.attributionService = attributionService;
         this.hitTeardownService = hitTeardownService;
         this.moodTimelineService = moodTimelineService;
+        this.briefAttrCacheService = briefAttrCacheService;
     }
 
     public ReportView generateForProject(Long projectId) {
@@ -241,6 +245,7 @@ public class ReportService {
         notifyProgress(progress, "正在按原评写摘要和建议（第 2 / 3 步）");
         List<ReportView.Section> sections = reportComposer.compose(project, overview, evidence, countedReviews);
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
+        briefAttrCacheService.save(projectId, period, attrs);
         sections = insertAttribution(sections, attrs, evidence);
         sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null), evidence);
         sections = insertMood(sections, moodTimelineService.timelineUnchecked(projectId), evidence);

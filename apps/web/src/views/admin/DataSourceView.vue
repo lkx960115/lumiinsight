@@ -4,7 +4,7 @@
       <div>
         <h2>数据服务</h2>
         <p class="muted">
-          第三方按条计费取数。评价原文直接从服务商拉，Token 加密保存，页面只显示后四位。每天自动同步一次，花费达到日预算就停。
+          第三方按条计费取数。评价原文从服务商拉，Token 加密保存，页面只显示后四位。项目里点同步才会拉；花费达到日预算当天就停。
         </p>
       </div>
       <div class="page-actions">
@@ -65,6 +65,37 @@
           </template>
         </el-table-column>
       </el-table>
+    </div>
+
+    <div class="product-section">
+      <h3>最近调用</h3>
+      <div class="panel">
+        <el-table :data="usageRows" empty-text="还没有调用记录。测连通或项目同步后会出现在这里。">
+          <el-table-column label="服务" min-width="140">
+            <template #default="{ row }">{{ row.providerName }}</template>
+          </el-table-column>
+          <el-table-column label="平台" min-width="100">
+            <template #default="{ row }">{{ platformLabel(row.platform) }}</template>
+          </el-table-column>
+          <el-table-column label="条数与花费" min-width="140">
+            <template #default="{ row }">
+              <div>{{ row.itemCount || 0 }} 条 · {{ money(row.costYuan) }} 元</div>
+              <p class="cell-note">请求 {{ row.requestCount || 0 }} 次</p>
+            </template>
+          </el-table-column>
+          <el-table-column label="状态" min-width="220">
+            <template #default="{ row }">
+              <span class="status-text" :class="row.success === 1 ? 'is-ok' : 'is-bad'">
+                {{ row.success === 1 ? '成功' : '失败' }}
+              </span>
+              <p v-if="row.detail" class="cell-note">{{ row.detail }}</p>
+            </template>
+          </el-table-column>
+          <el-table-column label="时间" width="168">
+            <template #default="{ row }">{{ formatClock(row.createdAt) }}</template>
+          </el-table-column>
+        </el-table>
+      </div>
     </div>
 
     <div class="product-section">
@@ -269,7 +300,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import http from '@/api/http'
 import { ElMessage } from 'element-plus'
-import { platformLabel } from '@/utils/labels'
+import { formatClock, platformLabel } from '@/utils/labels'
 
 const PLATFORMS = [
   { code: 'jd', name: '京东' },
@@ -421,6 +452,7 @@ const auth = useAuthStore()
 const canEdit = computed(() => auth.has('admin:datasource:edit'))
 
 const providers = ref<any[]>([])
+const usageRows = ref<any[]>([])
 const pVisible = ref(false)
 const cVisible = ref(false)
 const tVisible = ref(false)
@@ -462,8 +494,12 @@ function applyJustOnePreset() {
 }
 
 async function load() {
-  const resp = await http.get('/admin/datasource/providers')
-  providers.value = resp.data.data
+  const [providersResp, usageResp] = await Promise.all([
+    http.get('/admin/datasource/providers'),
+    http.get('/admin/datasource/usage', { params: { limit: 50 } }),
+  ])
+  providers.value = providersResp.data.data
+  usageRows.value = usageResp.data.data || []
 }
 
 function money(value?: number | string | null) {

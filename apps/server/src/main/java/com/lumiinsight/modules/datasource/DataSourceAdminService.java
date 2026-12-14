@@ -9,6 +9,7 @@ import com.lumiinsight.modules.datasource.dto.ChannelSaveRequest;
 import com.lumiinsight.modules.datasource.dto.ChannelView;
 import com.lumiinsight.modules.datasource.dto.ProviderSaveRequest;
 import com.lumiinsight.modules.datasource.dto.ProviderView;
+import com.lumiinsight.modules.datasource.dto.UsageView;
 import com.lumiinsight.modules.datasource.entity.DataSourceChannel;
 import com.lumiinsight.modules.datasource.entity.DataSourceProvider;
 import com.lumiinsight.modules.datasource.entity.DataSourceUsage;
@@ -23,6 +24,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -138,6 +140,37 @@ public class DataSourceAdminService {
             channelMapper.updateById(c);
         }
         auditService.record("datasource.channel.save", "datasource", platform);
+    }
+
+    public List<UsageView> recentUsage(Long providerId, int limit) {
+        int size = Math.min(Math.max(limit, 1), 100);
+        LambdaQueryWrapper<DataSourceUsage> q = new LambdaQueryWrapper<DataSourceUsage>()
+                .orderByDesc(DataSourceUsage::getId)
+                .last("LIMIT " + size);
+        if (providerId != null) {
+            q.eq(DataSourceUsage::getProviderId, providerId);
+        }
+        List<DataSourceUsage> rows = usageMapper.selectList(q);
+        Map<Long, String> names = new HashMap<>();
+        for (DataSourceProvider provider : providerMapper.selectList(null)) {
+            names.put(provider.getId(), provider.getName());
+        }
+        List<UsageView> out = new ArrayList<>();
+        for (DataSourceUsage row : rows) {
+            out.add(UsageView.builder()
+                    .id(row.getId())
+                    .providerId(row.getProviderId())
+                    .providerName(names.getOrDefault(row.getProviderId(), "数据服务"))
+                    .platform(row.getPlatform())
+                    .requestCount(row.getRequestCount())
+                    .itemCount(row.getItemCount())
+                    .costYuan(row.getCostYuan())
+                    .success(row.getSuccess())
+                    .detail(row.getDetail())
+                    .createdAt(row.getCreatedAt())
+                    .build());
+        }
+        return out;
     }
 
     public DataSourceProvider requireProvider(Long providerId) {

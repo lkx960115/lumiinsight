@@ -26,6 +26,7 @@ import com.lumiinsight.modules.llm.mapper.LlmUsageMapper;
 import com.lumiinsight.modules.pipeline.JobStatus;
 import com.lumiinsight.modules.pipeline.entity.PipelineJob;
 import com.lumiinsight.modules.pipeline.mapper.PipelineJobMapper;
+import com.lumiinsight.modules.review.BriefAttrCacheService;
 import com.lumiinsight.modules.project.dto.ProjectSaveRequest;
 import com.lumiinsight.modules.project.dto.ProjectView;
 import com.lumiinsight.modules.project.entity.Project;
@@ -63,6 +64,7 @@ public class ProjectService {
     private final LlmUsageMapper llmUsageMapper;
     private final AskHistoryMapper askHistoryMapper;
     private final AlertHistoryMapper alertHistoryMapper;
+    private final BriefAttrCacheService briefAttrCacheService;
     private final QdrantClient qdrantClient;
     private final ObjectStorage objectStorage;
     private final ObjectMapper objectMapper;
@@ -81,6 +83,7 @@ public class ProjectService {
             LlmUsageMapper llmUsageMapper,
             AskHistoryMapper askHistoryMapper,
             AlertHistoryMapper alertHistoryMapper,
+            BriefAttrCacheService briefAttrCacheService,
             QdrantClient qdrantClient,
             ObjectStorage objectStorage,
             ObjectMapper objectMapper,
@@ -98,6 +101,7 @@ public class ProjectService {
         this.llmUsageMapper = llmUsageMapper;
         this.askHistoryMapper = askHistoryMapper;
         this.alertHistoryMapper = alertHistoryMapper;
+        this.briefAttrCacheService = briefAttrCacheService;
         this.qdrantClient = qdrantClient;
         this.objectStorage = objectStorage;
         this.objectMapper = objectMapper;
@@ -180,6 +184,7 @@ public class ProjectService {
         );
         askHistoryMapper.delete(new LambdaQueryWrapper<AskHistory>().eq(AskHistory::getProjectId, id));
         alertHistoryMapper.delete(new LambdaQueryWrapper<AlertHistory>().eq(AlertHistory::getProjectId, id));
+        briefAttrCacheService.clearProject(id);
         evidenceMapper.delete(new LambdaQueryWrapper<Evidence>().eq(Evidence::getProjectId, id));
         reviewAspectMapper.delete(new LambdaQueryWrapper<ReviewAspect>().eq(ReviewAspect::getProjectId, id));
         reportMapper.delete(new LambdaQueryWrapper<Report>().eq(Report::getProjectId, id));

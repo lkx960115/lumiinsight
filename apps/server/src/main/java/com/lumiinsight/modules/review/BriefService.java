@@ -33,6 +33,7 @@ public class BriefService {
     private final ReviewAspectMapper reviewAspectMapper;
     private final ObjectMapper objectMapper;
     private final AttributionService attributionService;
+    private final BriefAttrCacheService briefAttrCacheService;
 
     public BriefService(
             ProjectService projectService,
@@ -40,7 +41,8 @@ public class BriefService {
             ReviewMapper reviewMapper,
             ReviewAspectMapper reviewAspectMapper,
             ObjectMapper objectMapper,
-            AttributionService attributionService
+            AttributionService attributionService,
+            BriefAttrCacheService briefAttrCacheService
     ) {
         this.projectService = projectService;
         this.projectMapper = projectMapper;
@@ -48,6 +50,7 @@ public class BriefService {
         this.reviewAspectMapper = reviewAspectMapper;
         this.objectMapper = objectMapper;
         this.attributionService = attributionService;
+        this.briefAttrCacheService = briefAttrCacheService;
     }
 
     public ProjectBrief brief(Long projectId) {
@@ -56,8 +59,17 @@ public class BriefService {
 
     public ProjectBrief brief(Long projectId, String month) {
         projectService.requireVisible(projectId);
-        // 打开项目页要快：不在这里等差评归并（Worker/向量/模型）。归并留给报告生成；页上先按方面排。
-        return briefUnchecked(projectId, List.of(), month);
+        // 打开项目页要快：不现场调差评归并。优先读本月洞察生成时落下的归并缓存；没有则按方面排。
+        List<Review> counted = reviewMapper.selectList(
+                new LambdaQueryWrapper<Review>()
+                        .eq(Review::getProjectId, projectId)
+                        .eq(Review::getCounted, 1)
+        );
+        YearMonth focus = resolveFocus(counted, month);
+        List<AspectAttribution> cached = focus == null
+                ? List.of()
+                : briefAttrCacheService.load(projectId, focus);
+        return briefUnchecked(projectId, cached, month);
     }
 
     public ProjectBrief briefUnchecked(Long projectId) {

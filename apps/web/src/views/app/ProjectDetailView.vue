@@ -42,7 +42,7 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">跟页头「洞察月份」联动。差评先按方面排；点数字或下面一条，标题和原话跟着换，评论也会筛到对应方面。</p>
+      <p class="muted">跟页头「洞察月份」联动。生成本月洞察后，差评会收成具体问题类；还没生成时先按方面排。点一条，标题和原话跟着换，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <h3 class="brief-title">{{ picked.title }}</h3>

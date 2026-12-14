@@ -6,6 +6,7 @@ import com.lumiinsight.modules.datasource.dto.ChannelView;
 import com.lumiinsight.modules.datasource.dto.ProviderSaveRequest;
 import com.lumiinsight.modules.datasource.dto.ProviderView;
 import com.lumiinsight.modules.datasource.dto.TestResult;
+import com.lumiinsight.modules.datasource.dto.UsageView;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -73,5 +74,15 @@ public class DataSourceAdminController {
             @RequestParam String productId
     ) {
         return ApiResult.ok(testService.test(id, platform, productId));
+    }
+
+    /** 最近调用记录（测连通与真拉），只读 */
+    @GetMapping("/usage")
+    @PreAuthorize("hasAuthority('admin:datasource:view')")
+    public ApiResult<List<UsageView>> usage(
+            @RequestParam(required = false) Long providerId,
+            @RequestParam(defaultValue = "50") int limit
+    ) {
+        return ApiResult.ok(adminService.recentUsage(providerId, limit));
     }
 }
