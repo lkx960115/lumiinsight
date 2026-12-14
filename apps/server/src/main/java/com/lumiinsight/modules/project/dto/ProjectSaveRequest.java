@@ -12,6 +12,7 @@ public class ProjectSaveRequest {
     @NotBlank(message = "项目名称不能为空")
     private String name;
     private String category;
+    private Long aspectPackId;
     private String brand;
     private String mainModel;
     private List<String> competitors;

@@ -57,7 +57,11 @@
     <el-dialog v-model="visible" :title="form.id ? '编辑项目' : '新建项目'" width="560px">
       <el-form label-width="100px">
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
-        <el-form-item label="品类"><el-input v-model="form.category" /></el-form-item>
+        <el-form-item label="品类">
+          <el-select v-model="form.aspectPackId" placeholder="选方面词典品类" style="width: 100%">
+            <el-option v-for="pack in packs" :key="pack.id" :label="pack.name" :value="pack.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
         <el-form-item label="竞品"><el-input v-model="competitorsText" placeholder="例如星辉竞品灯" /></el-form-item>
@@ -83,7 +87,7 @@
 
     <el-dialog v-model="guideVisible" title="怎么走一遍" width="560px">
       <ol class="guide-steps">
-        <li>新建项目。用样例时，主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。要用数据服务真拉时，在系统管理配好服务，并填各平台商品ID。</li>
+        <li>新建项目，品类选「灯具」（或家电、个护）。用样例时主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。要用数据服务真拉时，在系统管理配好服务，并填各平台商品ID。</li>
         <li>进入项目，点「同步四个平台」，等评价写入后再清洗并分析。没配齐时仍是样例。</li>
         <li>点「清洗并分析」。可以离开页面，稍后再回来看结果。</li>
         <li>看图表、按月走势和原评。评论列表可改成「按意思找」。</li>
@@ -114,6 +118,7 @@ const visible = ref(false)
 const guideVisible = ref(false)
 const competitorsText = ref('')
 const keywordsText = ref('')
+const packs = ref<any[]>([])
 const emptyChannelProducts = () => ({
   jd: '',
   taobao: '',
@@ -123,12 +128,22 @@ const emptyChannelProducts = () => ({
 const form = reactive<any>({
   id: null,
   name: '',
-  category: '',
+  aspectPackId: null as number | null,
   brand: '',
   mainModel: '',
   platforms: [] as string[],
   channelProducts: emptyChannelProducts(),
 })
+
+function defaultPackId() {
+  const lighting = packs.value.find((row) => row.code === 'lighting')
+  return lighting?.id || packs.value[0]?.id || null
+}
+
+async function loadPacks() {
+  const { data } = await http.get('/dicts/packs')
+  packs.value = data.data || []
+}
 
 async function load() {
   loading.value = true
@@ -149,6 +164,7 @@ function guideThenCreate() {
 function openEdit(row?: any) {
   if (row) {
     Object.assign(form, row)
+    form.aspectPackId = row.aspectPackId || defaultPackId()
     const products = row.channelProducts || {}
     form.channelProducts = {
       jd: products.jd || '',
@@ -162,7 +178,7 @@ function openEdit(row?: any) {
     Object.assign(form, {
       id: null,
       name: '',
-      category: '',
+      aspectPackId: defaultPackId(),
       brand: '',
       mainModel: '',
       platforms: [],
@@ -181,7 +197,7 @@ function split(v: string) {
 async function save() {
   const payload = {
     name: form.name,
-    category: form.category,
+    aspectPackId: form.aspectPackId,
     brand: form.brand,
     mainModel: form.mainModel,
     competitors: split(competitorsText.value),
@@ -211,5 +227,8 @@ async function onDelete(row: any) {
   await load()
 }
 
-onMounted(load)
+onMounted(async () => {
+  await loadPacks()
+  await load()
+})
 </script>

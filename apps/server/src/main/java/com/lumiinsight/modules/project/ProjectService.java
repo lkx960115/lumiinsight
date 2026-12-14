@@ -13,6 +13,8 @@ import com.lumiinsight.modules.alert.mapper.AlertHistoryMapper;
 import com.lumiinsight.modules.ask.entity.AskHistory;
 import com.lumiinsight.modules.ask.mapper.AskHistoryMapper;
 import com.lumiinsight.modules.audit.AuditService;
+import com.lumiinsight.modules.dict.AspectDictPackService;
+import com.lumiinsight.modules.dict.entity.AspectDictPack;
 import com.lumiinsight.modules.evidence.QdrantClient;
 import com.lumiinsight.modules.evidence.entity.Evidence;
 import com.lumiinsight.modules.evidence.mapper.EvidenceMapper;
@@ -64,6 +66,7 @@ public class ProjectService {
     private final ObjectStorage objectStorage;
     private final ObjectMapper objectMapper;
     private final AuditService auditService;
+    private final AspectDictPackService aspectDictPackService;
 
     public ProjectService(
             ProjectMapper projectMapper,
@@ -80,7 +83,8 @@ public class ProjectService {
             QdrantClient qdrantClient,
             ObjectStorage objectStorage,
             ObjectMapper objectMapper,
-            AuditService auditService
+            AuditService auditService,
+            AspectDictPackService aspectDictPackService
     ) {
         this.projectMapper = projectMapper;
         this.memberMapper = memberMapper;
@@ -97,6 +101,7 @@ public class ProjectService {
         this.objectStorage = objectStorage;
         this.objectMapper = objectMapper;
         this.auditService = auditService;
+        this.aspectDictPackService = aspectDictPackService;
     }
 
     public Page<ProjectView> page(long page, long size) {
@@ -250,7 +255,9 @@ public class ProjectService {
 
     private void apply(Project project, ProjectSaveRequest req) {
         project.setName(req.getName().trim());
-        project.setCategory(req.getCategory());
+        AspectDictPack pack = aspectDictPackService.requireEnabled(req.getAspectPackId());
+        project.setAspectPackId(pack.getId());
+        project.setCategory(pack.getName());
         project.setBrand(req.getBrand());
         project.setMainModel(req.getMainModel());
         project.setCompetitors(writeJson(req.getCompetitors()));
@@ -265,10 +272,15 @@ public class ProjectService {
         long reviews = reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
                 .eq(Review::getProjectId, p.getId())
                 .eq(Review::getCounted, 1));
+        Long packId = p.getAspectPackId();
+        if (packId == null) {
+            packId = aspectDictPackService.requireDefault().getId();
+        }
         return ProjectView.builder()
                 .id(p.getId())
                 .name(p.getName())
                 .category(p.getCategory())
+                .aspectPackId(packId)
                 .brand(p.getBrand())
                 .mainModel(p.getMainModel())
                 .competitors(readJson(p.getCompetitors()))

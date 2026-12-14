@@ -266,7 +266,7 @@ def normalize_item(row: dict[str, Any], names: list[str], source: str) -> dict[s
 
 def _llm_prompt(batch: list[dict[str, Any]], names: list[str]) -> str:
     lines = [
-        "你是灯具评论分析器。只根据给定原文判断，不要编造原文没有的事实。",
+        "你是品类口碑评论分析器。只根据给定原文判断，不要编造原文没有的事实。",
         "方面名必须从下列选择，禁止自创近义词：" + "、".join(names),
         "情感只能是 pos、neg、neu。",
         '输出 JSON：{"items":[{"id":1,"sentiment":"pos","confidence":0.8,"reason":"整句摘要","aspects":[{"name":"亮度","sentiment":"pos","reason":"够用","confidence":0.8}]}]}',

@@ -10,6 +10,8 @@ import com.lumiinsight.modules.llm.LlmRuntimeService;
 import com.lumiinsight.modules.llm.LlmUsageService;
 import com.lumiinsight.modules.pipeline.entity.PipelineJob;
 import com.lumiinsight.modules.pipeline.mapper.PipelineJobMapper;
+import com.lumiinsight.modules.project.entity.Project;
+import com.lumiinsight.modules.project.mapper.ProjectMapper;
 import com.lumiinsight.modules.review.entity.Review;
 import com.lumiinsight.modules.review.entity.ReviewAspect;
 import com.lumiinsight.modules.review.mapper.ReviewAspectMapper;
@@ -36,6 +38,7 @@ public class PipelineRunner {
     private final WorkerClient workerClient;
     private final ReviewMapper reviewMapper;
     private final ReviewAspectMapper reviewAspectMapper;
+    private final ProjectMapper projectMapper;
     private final AspectDictService aspectDictService;
     private final LlmRuntimeService llmRuntimeService;
     private final LlmUsageService llmUsageService;
@@ -48,6 +51,7 @@ public class PipelineRunner {
             WorkerClient workerClient,
             ReviewMapper reviewMapper,
             ReviewAspectMapper reviewAspectMapper,
+            ProjectMapper projectMapper,
             AspectDictService aspectDictService,
             LlmRuntimeService llmRuntimeService,
             LlmUsageService llmUsageService,
@@ -59,6 +63,7 @@ public class PipelineRunner {
         this.workerClient = workerClient;
         this.reviewMapper = reviewMapper;
         this.reviewAspectMapper = reviewAspectMapper;
+        this.projectMapper = projectMapper;
         this.aspectDictService = aspectDictService;
         this.llmRuntimeService = llmRuntimeService;
         this.llmUsageService = llmUsageService;
@@ -120,7 +125,7 @@ public class PipelineRunner {
             if (total == 0) {
                 text = "清洗完成：有效 0/0，去重 0，广告 0，过短 0";
             } else {
-                List<Map<String, Object>> aspects = aspectPayload();
+                List<Map<String, Object>> aspects = aspectPayload(job.getProjectId());
                 List<String> seenKeys = new ArrayList<>();
                 int done = 0;
                 int kept = 0;
@@ -189,7 +194,7 @@ public class PipelineRunner {
                 row.put("content", review.getContent());
                 payload.add(row);
             }
-            List<Map<String, Object>> aspects = aspectPayload();
+            List<Map<String, Object>> aspects = aspectPayload(job.getProjectId());
             List<Map<String, Object>> specs = llmRuntimeService.workerSpecs("absa");
             int total = payload.size();
             log.info("分析送出评论 {} 条 jobId={} 可用模型 {} 每批 {}", total, job.getId(), specs.size(), PIPELINE_BATCH);
@@ -358,9 +363,16 @@ public class PipelineRunner {
         }
     }
 
-    private List<Map<String, Object>> aspectPayload() {
+    private List<Map<String, Object>> aspectPayload(Long projectId) {
+        Long packId = null;
+        if (projectId != null) {
+            Project project = projectMapper.selectById(projectId);
+            if (project != null) {
+                packId = project.getAspectPackId();
+            }
+        }
         List<Map<String, Object>> aspects = new ArrayList<>();
-        for (AspectDict dict : aspectDictService.listEnabled()) {
+        for (AspectDict dict : aspectDictService.listEnabled(packId)) {
             Map<String, Object> row = new HashMap<>();
             row.put("name", dict.getName());
             row.put("keywords", dict.getKeywords());

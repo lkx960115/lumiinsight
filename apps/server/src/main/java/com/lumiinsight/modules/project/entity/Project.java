@@ -16,6 +16,7 @@ public class Project {
     private Long id;
     private String name;
     private String category;
+    private Long aspectPackId;
     private String brand;
     private String mainModel;
     private String competitors;

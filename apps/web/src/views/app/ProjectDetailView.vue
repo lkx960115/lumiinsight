@@ -395,7 +395,11 @@
     <el-dialog v-model="editVisible" title="编辑项目" width="560px">
       <el-form label-width="100px">
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
-        <el-form-item label="品类"><el-input v-model="form.category" /></el-form-item>
+        <el-form-item label="品类">
+          <el-select v-model="form.aspectPackId" placeholder="选方面词典品类" style="width: 100%">
+            <el-option v-for="pack in packs" :key="pack.id" :label="pack.name" :value="pack.id" />
+          </el-select>
+        </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
         <el-form-item label="竞品"><el-input v-model="competitorsText" placeholder="例如星辉竞品灯" /></el-form-item>
@@ -469,9 +473,10 @@ const alertEvidences = ref<any[]>([])
 const editVisible = ref(false)
 const competitorsText = ref('')
 const keywordsText = ref('')
+const packs = ref<any[]>([])
 const form = reactive({
   name: '',
-  category: '',
+  aspectPackId: null as number | null,
   brand: '',
   mainModel: '',
   platforms: [] as string[],
@@ -616,11 +621,21 @@ function splitNames(value: string) {
   return value.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
 }
 
+function defaultPackId() {
+  const lighting = packs.value.find((row) => row.code === 'lighting')
+  return lighting?.id || packs.value[0]?.id || null
+}
+
+async function loadPacks() {
+  const { data } = await http.get('/dicts/packs')
+  packs.value = data.data || []
+}
+
 function openEdit() {
   const row = project.value
   if (!row) return
   form.name = row.name || ''
-  form.category = row.category || ''
+  form.aspectPackId = row.aspectPackId || defaultPackId()
   form.brand = row.brand || ''
   form.mainModel = row.mainModel || ''
   form.platforms = [...(row.platforms || [])]
@@ -637,7 +652,7 @@ function openEdit() {
 async function saveProject() {
   await http.put(`/projects/${id}`, {
     name: form.name,
-    category: form.category,
+    aspectPackId: form.aspectPackId,
     brand: form.brand,
     mainModel: form.mainModel,
     competitors: splitNames(competitorsText.value),
@@ -1078,6 +1093,7 @@ async function downloadErrors(jobId: number) {
 }
 
 onMounted(async () => {
+  await loadPacks()
   await load()
   if (runningJob.value) {
     watchingJobId.value = Number(runningJob.value.id) || null

@@ -14,6 +14,7 @@ public class ProjectView {
     private Long id;
     private String name;
     private String category;
+    private Long aspectPackId;
     private String brand;
     private String mainModel;
     private List<String> competitors;
