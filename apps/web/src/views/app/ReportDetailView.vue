@@ -150,10 +150,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import http from '@/api/http'
+import { setInsightMonth } from '@/utils/insightContext'
 import { formatDateTime, formatMonth, friendlyMessage, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const route = useRoute()
@@ -163,6 +164,12 @@ const busy = ref(false)
 const exportVisible = ref(false)
 const drawer = ref(false)
 const currentList = ref<any[]>([])
+watch(
+  () => report.value?.periodYm,
+  (value) => setInsightMonth(value),
+  { immediate: true },
+)
+onUnmounted(() => setInsightMonth(''))
 const sections = computed(() => (report.value?.sections || []).map((section: any) => ({
   ...section,
   followUp: competeFollowUp(section),

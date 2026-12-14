@@ -5,7 +5,7 @@
       <header class="ask-head">
         <div>
           <h3 id="ask-title">问原评</h3>
-          <p>只根据本项目已分析的原评回答。关掉后再打开，还能看到问过的。</p>
+          <p>{{ askHint }}</p>
         </div>
         <button class="ask-close" type="button" aria-label="收起" @click="open = false">收起</button>
       </header>
@@ -58,7 +58,8 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import http from '@/api/http'
-import { formatDateTime, friendlyMessage, platformLabel, sentimentLabel } from '@/utils/labels'
+import { insightMonth } from '@/utils/insightContext'
+import { formatDateTime, formatMonth, friendlyMessage, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const presets = [
   '安装最常被吐槽的是什么？',
@@ -97,6 +98,13 @@ const projectId = ref<number | null>(null)
 const messages = ref<Turn[]>([])
 const threadEl = ref<HTMLElement | null>(null)
 const visible = computed(() => projectId.value != null)
+const askMonth = computed(() => insightMonth.value || '')
+const askHint = computed(() => {
+  if (askMonth.value) {
+    return '只根据「' + formatMonth(askMonth.value) + '」已分析的原评回答。关掉后再打开，还能看到问过的。'
+  }
+  return '只根据本项目已分析的原评回答。关掉后再打开，还能看到问过的。'
+})
 
 watch(
   () => [route.path, route.params.id],
@@ -168,7 +176,7 @@ async function ask(raw: string) {
   try {
     const { data } = await http.post(
       `/projects/${projectId.value}/ask`,
-      { question },
+      { question, month: askMonth.value || undefined },
       { timeout: 120000, silent: true } as any,
     )
     const row = data.data || {}

@@ -71,15 +71,23 @@ public class AskService {
     }
 
     public AskView ask(Long projectId, String question) {
+        return ask(projectId, question, null);
+    }
+
+    public AskView ask(Long projectId, String question, String month) {
         projectService.requireVisible(projectId);
         String text = question == null ? "" : question.trim();
         if (!StringUtils.hasText(text)) {
             throw BizException.of("VALIDATION_ERROR", "请输入要问的问题");
         }
-        List<ReviewView> hits = retrieve(projectId, text);
+        String period = normalizeMonth(month);
+        List<ReviewView> hits = retrieve(projectId, text, period);
         if (hits.isEmpty()) {
+            String emptyAnswer = StringUtils.hasText(period)
+                    ? monthLabel(period) + "还没有足够原评来回答。换一个月，或先同步评价并完成清洗并分析。"
+                    : "这批评论里还没有足够原评来回答。请先导入并完成清洗并分析。";
             AskView empty = AskView.builder()
-                    .answer("这批评论里还没有足够原评来回答。请先导入并完成清洗并分析。")
+                    .answer(emptyAnswer)
                     .source("empty")
                     .evidences(List.of())
                     .build();
@@ -209,9 +217,11 @@ public class AskService {
         return value.substring(0, limit);
     }
 
-    private List<ReviewView> retrieve(Long projectId, String question) {
+    private List<ReviewView> retrieve(Long projectId, String question, String month) {
         try {
-            List<ReviewView> semantic = semanticReviewService.search(projectId, question, null, null, null, null, null).getRecords();
+            List<ReviewView> semantic = semanticReviewService
+                    .search(projectId, question, null, null, null, month, null)
+                    .getRecords();
             if (semantic != null && !semantic.isEmpty()) {
                 return semantic.stream().limit(8).toList();
             }
@@ -220,11 +230,35 @@ public class AskService {
         }
         String aspect = aspectIn(question);
         String keyword = aspect == null ? clip(question) : null;
-        List<ReviewView> rows = reviewQueryService.page(projectId, 1, 8, null, keyword, 1, aspect, null, null, null).getRecords();
+        List<ReviewView> rows = reviewQueryService
+                .page(projectId, 1, 8, null, keyword, 1, aspect, null, month, null)
+                .getRecords();
         if ((rows == null || rows.isEmpty()) && aspect != null) {
-            rows = reviewQueryService.page(projectId, 1, 8, null, null, 1, aspect, null, null, null).getRecords();
+            rows = reviewQueryService
+                    .page(projectId, 1, 8, null, null, 1, aspect, null, month, null)
+                    .getRecords();
         }
         return rows == null ? List.of() : rows;
+    }
+
+    private static String normalizeMonth(String month) {
+        if (!StringUtils.hasText(month)) {
+            return null;
+        }
+        String raw = month.trim();
+        if (raw.matches("\\d{4}-\\d{2}")) {
+            return raw;
+        }
+        return null;
+    }
+
+    private static String monthLabel(String periodYm) {
+        try {
+            String[] parts = periodYm.split("-");
+            return Integer.parseInt(parts[1]) + " 月";
+        } catch (Exception e) {
+            return "该月";
+        }
     }
 
     private static String aspectIn(String question) {

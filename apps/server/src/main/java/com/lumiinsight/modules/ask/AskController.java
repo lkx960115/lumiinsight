@@ -34,6 +34,6 @@ public class AskController {
     @PostMapping("/{projectId}/ask")
     @PreAuthorize("hasAnyAuthority('review:view', 'project:view', 'report:view')")
     public ApiResult<AskView> ask(@PathVariable Long projectId, @Valid @RequestBody AskRequest request) {
-        return ApiResult.ok(askService.ask(projectId, request.getQuestion()));
+        return ApiResult.ok(askService.ask(projectId, request.getQuestion(), request.getMonth()));
     }
 }

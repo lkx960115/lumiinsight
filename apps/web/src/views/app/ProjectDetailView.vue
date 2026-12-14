@@ -453,12 +453,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import OverviewCharts from './OverviewCharts.vue'
+import { setInsightMonth } from '@/utils/insightContext'
 import { deliveryLabel, formatClock, formatDateTime, formatMonth, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const route = useRoute()
@@ -503,6 +504,7 @@ const keywordsText = ref('')
 const packs = ref<any[]>([])
 const reportMonths = ref<string[]>([])
 const reportMonth = ref('')
+watch(reportMonth, (value) => setInsightMonth(value), { immediate: true })
 const form = reactive({
   name: '',
   aspectPackId: null as number | null,
@@ -1263,5 +1265,8 @@ onMounted(async () => {
     startPoll()
   }
 })
-onUnmounted(stopPoll)
+onUnmounted(() => {
+  stopPoll()
+  setInsightMonth('')
+})
 </script>
