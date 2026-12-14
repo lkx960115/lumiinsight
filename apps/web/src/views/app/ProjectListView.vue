@@ -6,13 +6,25 @@
         <p class="muted">按品牌、型号看评论洞察。连接京东、淘宝、抖音、小红书本店后同步评价。</p>
       </div>
       <div class="page-actions">
+        <el-button text @click="load">刷新</el-button>
         <el-button text @click="router.push('/app/guide')">怎么用</el-button>
         <el-button text @click="guideVisible = true">怎么走一遍</el-button>
         <el-button v-permission="'project:edit'" type="primary" @click="openEdit()">新建项目</el-button>
       </div>
     </div>
     <div class="panel">
-    <el-table :data="table.records" v-loading="loading" empty-text="还没有项目。点右上角新建。">
+    <div class="toolbar">
+      <el-input
+        v-model="keyword"
+        clearable
+        placeholder="搜索项目、品牌或型号"
+        style="width: 240px"
+        @keyup.enter="search"
+      />
+      <el-button @click="search">查询</el-button>
+      <el-button text @click="reset">重置</el-button>
+    </div>
+    <el-table :data="table.records" v-loading="loading" :empty-text="emptyText">
       <el-table-column label="项目" min-width="180">
         <template #default="{ row }">
           <a class="name-link" @click.prevent="router.push(`/app/projects/${row.id}`)">{{ row.name }}</a>
@@ -126,9 +138,16 @@ import { deliveryLabel, formatClock, platformListLabel } from '@/utils/labels'
 const router = useRouter()
 const loading = ref(false)
 const page = ref(1)
+const keyword = ref('')
 const table = reactive({ records: [] as any[], total: 0 })
 const visible = ref(false)
 const guideVisible = ref(false)
+const filtered = computed(() => Boolean(keyword.value.trim()))
+const emptyText = computed(() =>
+  filtered.value
+    ? '没有符合条件的项目。试试重置筛选。'
+    : '还没有项目。点右上角新建。',
+)
 const competitorsText = ref('')
 const keywordsText = ref('')
 const packs = ref<any[]>([])
@@ -193,12 +212,29 @@ async function loadPacks() {
 async function load() {
   loading.value = true
   try {
-    const { data } = await http.get('/projects', { params: { page: page.value, size: 10 } })
+    const { data } = await http.get('/projects', {
+      params: {
+        page: page.value,
+        size: 10,
+        keyword: keyword.value.trim() || undefined,
+      },
+    })
     table.records = data.data.records
     table.total = Number(data.data.total)
   } finally {
     loading.value = false
   }
+}
+
+function search() {
+  page.value = 1
+  load()
+}
+
+function reset() {
+  keyword.value = ''
+  page.value = 1
+  load()
 }
 
 function guideThenCreate() {

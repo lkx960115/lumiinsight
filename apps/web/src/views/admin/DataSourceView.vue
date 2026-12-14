@@ -63,7 +63,7 @@
               <el-button
                 v-permission="'admin:datasource:edit'"
                 text
-                :disabled="!row.hasKey"
+                :disabled="!canTest(row)"
                 @click="openTest(row)"
               >
                 测连通
@@ -616,9 +616,21 @@ async function saveChannel() {
   }
 }
 
+function enabledChannelCount(row: any) {
+  return (row?.channels || []).filter((item: any) => item.enabled === 1).length
+}
+
+function canTest(row: any) {
+  return Boolean(row?.hasKey && enabledChannelCount(row) > 0)
+}
+
 function openTest(row: any) {
   if (!row?.hasKey) {
     ElMessage.warning('请先编辑填入 Token，再测连通')
+    return
+  }
+  if (enabledChannelCount(row) === 0) {
+    ElMessage.warning('请先点「配平台」启用至少一个平台，再测连通')
     return
   }
   currentProvider.value = row

@@ -32,9 +32,10 @@ public class ProjectController {
     @PreAuthorize("hasAuthority('project:view')")
     public ApiResult<Page<ProjectView>> page(
             @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "20") long size
+            @RequestParam(defaultValue = "20") long size,
+            @RequestParam(required = false) String keyword
     ) {
-        return ApiResult.ok(projectService.page(page, size));
+        return ApiResult.ok(projectService.page(page, size, keyword));
     }
 
     @GetMapping("/{id}")

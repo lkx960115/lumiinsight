@@ -110,6 +110,10 @@ public class ProjectService {
     }
 
     public Page<ProjectView> page(long page, long size) {
+        return page(page, size, null);
+    }
+
+    public Page<ProjectView> page(long page, long size, String keyword) {
         AuthUser user = SecurityUtils.requireUser();
         LambdaQueryWrapper<Project> q = new LambdaQueryWrapper<Project>().orderByDesc(Project::getId);
         if (!SecurityUtils.isAdmin()) {
@@ -118,6 +122,13 @@ public class ProjectService {
                 return new Page<>(page, size, 0);
             }
             q.in(Project::getId, ids);
+        }
+        String key = keyword == null ? "" : keyword.trim();
+        if (StringUtils.hasText(key)) {
+            q.and(w -> w.like(Project::getName, key)
+                    .or().like(Project::getBrand, key)
+                    .or().like(Project::getMainModel, key)
+                    .or().like(Project::getCategory, key));
         }
         Page<Project> raw = projectMapper.selectPage(new Page<>(page, size), q);
         Page<ProjectView> out = new Page<>(raw.getCurrent(), raw.getSize(), raw.getTotal());
