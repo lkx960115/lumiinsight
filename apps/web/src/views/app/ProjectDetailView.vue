@@ -32,33 +32,37 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">按差评条数最多的方面来排。点一条，标题和原话跟着换，下面的评论也会筛到这个方面。</p>
+      <p class="muted">按差评条数最多的方面来排。点数字或下面一条，标题和原话跟着换，评论也会筛到这个方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <h3 class="brief-title">{{ picked.title }}</h3>
-          <p v-if="picked.quote">「{{ picked.quote }}」</p>
+          <p v-if="picked.quote" class="brief-quote">「{{ picked.quote }}」</p>
           <p v-else class="muted">这条还没有原话。</p>
           <p class="muted">{{ briefWhen }}</p>
           <div class="overview-stats">
             <div class="overview-stat">
-              <strong>{{ brief.negPercent }}%</strong>
+              <strong>{{ brief?.negPercent ?? 0 }}%</strong>
               <span>负向占比</span>
             </div>
-            <div v-for="item in brief.issues || []" :key="item.key" class="overview-stat brief-pick" :class="{ 'is-on': item.key === briefKey }">
+            <button
+              v-for="item in brief?.issues || []"
+              :key="item.key"
+              type="button"
+              class="overview-stat brief-pick"
+              :class="{ 'is-on': issueCardOn(item) }"
+              @click="pickBrief(item)"
+            >
               <strong>{{ item.count }}</strong>
               <span>{{ item.name }}</span>
-              <div class="row-actions">
-                <el-button text @click="pickBrief(item)">看这条</el-button>
-              </div>
-            </div>
+            </button>
           </div>
-          <div v-if="brief.platforms?.length" class="overview-stats">
-            <div v-for="item in brief.platforms" :key="item.platform" class="overview-stat">
-              <strong>{{ item.count }}</strong>
-              <span>{{ platformLabel(item.platform) }}</span>
-            </div>
-          </div>
-          <div v-for="item in brief.signals || []" :key="item.key" class="report-claim brief-pick" :class="{ 'is-on': item.key === briefKey }">
+          <p v-if="platformLine" class="muted">{{ platformLine }}</p>
+          <div
+            v-for="item in brief?.signals || []"
+            :key="item.key"
+            class="report-claim brief-signal"
+            :class="{ 'is-on': item.key === briefKey }"
+          >
             <p><span class="cell-note">{{ item.name }}</span> {{ item.title }}</p>
             <div class="row-actions">
               <el-button text @click="pickBrief(item)">看这条</el-button>
@@ -405,6 +409,11 @@ const briefWhen = computed(() => {
   const month = row.monthLabel ? row.monthLabel + ' · ' : ''
   return month + '声量 ' + (row.counted || 0)
 })
+const platformLine = computed(() => {
+  const rows = brief.value?.platforms || []
+  if (!rows.length) return ''
+  return rows.map((item: { platform: string; count: number }) => platformLabel(item.platform) + ' ' + item.count).join(' · ')
+})
 const reviewEmptyText = computed(() => {
   if (reviewLoadError.value) return reviewLoadError.value
   if (searchMode.value === 'meaning') {
@@ -433,6 +442,14 @@ function resetReviews() {
 function pickBrief(item: { key: string; aspect?: string }) {
   briefKey.value = item.key
   if (item.aspect) onSelectAspect(item.aspect)
+}
+
+function issueCardOn(item: { key: string; aspect?: string }) {
+  if (item.key === briefKey.value) return true
+  const current = picked.value
+  if (!current?.aspect || current.aspect !== item.aspect) return false
+  const issueSelected = (brief.value?.issues || []).some((row: { key: string }) => row.key === briefKey.value)
+  return !issueSelected
 }
 
 function onSelectAspect(name: string) {
