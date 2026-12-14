@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>项目</h2>
-        <p class="muted">按品牌、型号看评论洞察。连接京东、淘宝、抖音、小红书本店后同步评价。</p>
+        <p class="muted">按品牌、型号看评论洞察。同步京东、淘宝、抖音、小红书，也可开海外档接亚马逊、Shopee。</p>
       </div>
       <div class="page-actions">
         <el-button text @click="load">刷新</el-button>

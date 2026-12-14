@@ -13,6 +13,21 @@
       </div>
     </div>
 
+    <div class="product-section" style="margin-top: 0">
+      <h3>联调准备</h3>
+      <div class="panel" style="padding: 16px 20px">
+        <p class="muted">真拉前按这个顺序核一遍。测连通会按条计费；通过后再到项目里填商品ID并同步。</p>
+        <div class="overview-stats">
+          <div v-for="item in readiness" :key="item.label" class="overview-stat">
+            <strong class="status-text" :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok ? '已齐' : '待做' }}</strong>
+            <span>{{ item.label }}</span>
+          </div>
+        </div>
+        <p v-if="readinessReady" class="muted">准备齐了：到项目详情填各平台商品ID，再点「同步各平台」真拉。</p>
+        <p v-else class="muted">{{ readinessHint }}</p>
+      </div>
+    </div>
+
     <div class="panel">
       <el-table :data="providers" empty-text="还没有数据服务。点右上角新增，填服务商地址和 Token。">
         <el-table-column label="名称" min-width="180">
@@ -460,6 +475,33 @@ const canEdit = computed(() => auth.has('admin:datasource:edit'))
 
 const providers = ref<any[]>([])
 const usageRows = ref<any[]>([])
+
+const readiness = computed(() => {
+  const list = providers.value || []
+  const hasProvider = list.length > 0
+  const hasKey = list.some((row) => row.hasKey)
+  const hasChannel = list.some((row) => (row.channels || []).some((item: any) => item.enabled === 1))
+  const hasTestOk = (usageRows.value || []).some(
+    (row) => row.success === 1 && String(row.detail || '').includes('通了'),
+  )
+  return [
+    { label: '已新增数据服务', ok: hasProvider },
+    { label: '已填 Token', ok: hasKey },
+    { label: '已配并启用平台', ok: hasChannel },
+    { label: '测连通曾通过', ok: hasTestOk },
+  ]
+})
+
+const readinessReady = computed(() => readiness.value.every((item) => item.ok))
+
+const readinessHint = computed(() => {
+  const first = readiness.value.find((item) => !item.ok)
+  if (!first) return ''
+  if (first.label === '已新增数据服务') return '下一步：点右上角「新增数据服务」，填地址和 Token。'
+  if (first.label === '已填 Token') return '下一步：点「编辑」填入 Token 并保存。'
+  if (first.label === '已配并启用平台') return '下一步：点「配平台」，可先「填入 Just One 模板」再保存。'
+  return '下一步：点「测连通」，填真实商品ID拉一次试试。'
+})
 const pVisible = ref(false)
 const cVisible = ref(false)
 const tVisible = ref(false)
