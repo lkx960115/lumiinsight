@@ -33,6 +33,25 @@ public class DataSourceTestService {
     private static final ZoneId CST = ZoneId.of("Asia/Shanghai");
     private static final int RAW_SAMPLE_LIMIT = 800;
     private static final List<String> REQUIRED_FIELDS = List.of("reviewId", "content");
+    private static final List<String> LIST_PATH_CANDIDATES = List.of(
+            "$.data",
+            "$.data.data",
+            "$.data.comments",
+            "$.data.Comments",
+            "$.data.list",
+            "$.data.items",
+            "$.data.rows",
+            "$.result",
+            "$.list"
+    );
+    private static final Map<String, List<String>> FIELD_NAME_HINTS = Map.of(
+            "reviewId", List.of("commentId", "reviewId", "id", "guid", "comment_id", "rateId"),
+            "content", List.of("content", "comment", "body", "text", "rateContent", "reviewContent"),
+            "reviewTime", List.of("creationTime", "create_time", "feedbackDate", "date", "ctime", "createdAt", "commentTime"),
+            "likeCount", List.of("likeCount", "useful", "digg_count", "like_count", "helpfulVotes", "usefulVoteCount"),
+            "productId", List.of("skuId", "productId", "product_id", "itemid", "itemId", "asin", "note_id", "auctionNumId"),
+            "sourceUrl", List.of("url", "link", "sourceUrl", "permalink")
+    );
 
     private final DataSourceAdminService adminService;
     private final DataSourceUsageMapper usageMapper;
@@ -95,33 +114,43 @@ public class DataSourceTestService {
             }
         }
 
-        JsonNode items = JsonPathLite.read(root, channel.getItemsPath());
+        String configuredPath = channel.getItemsPath();
+        ResolvedList resolved = resolveList(root, configuredPath);
+        JsonNode items = resolved.items();
         int itemCount = items != null && items.isArray() ? items.size() : 0;
         JsonNode firstItem = itemCount > 0 ? items.get(0) : null;
+        List<TestResult.ItemKey> itemKeys = flattenKeys(firstItem);
+        Map<String, String> suggestedMapping = suggestMapping(firstItem, itemKeys);
 
         Map<String, String> mapping = readMapping(channel.getReviewMapping());
         List<TestResult.FieldProbe> probes = new ArrayList<>();
         boolean requiredOk = true;
         for (Map.Entry<String, String> entry : mapping.entrySet()) {
             String sample = firstItem == null ? null : JsonPathLite.text(firstItem, entry.getValue());
-            boolean ok = StringUtils.hasText(sample);
-            if (!ok && REQUIRED_FIELDS.contains(entry.getKey())) {
+            boolean fieldOk = StringUtils.hasText(sample);
+            if (!fieldOk && REQUIRED_FIELDS.contains(entry.getKey())) {
                 requiredOk = false;
             }
             probes.add(TestResult.FieldProbe.builder()
                     .name(entry.getKey())
-                    .ok(ok)
+                    .ok(fieldOk)
                     .sample(truncate(sample, 60))
                     .build());
         }
 
-        boolean ok = failure == null && code != null && code == 0 && itemCount > 0 && requiredOk;
+        boolean listPathChanged = StringUtils.hasText(resolved.path())
+                && StringUtils.hasText(configuredPath)
+                && !resolved.path().equals(configuredPath.trim());
+        boolean mappingNeedsFix = !requiredOk && !suggestedMapping.isEmpty();
+        boolean ok = failure == null && code != null && code == 0 && itemCount > 0 && requiredOk && !listPathChanged;
         BigDecimal cost = costOf(provider, itemCount);
         String message = failure != null
                 ? failure
                 : ok
                 ? "通了，第 1 页拿到 " + itemCount + " 条"
-                : describeFailure(code, itemCount, requiredOk);
+                : listPathChanged && itemCount > 0
+                ? "拿到 " + itemCount + " 条，但列表路径不对，建议改成 " + resolved.path() + "，可点「按样例改映射」"
+                : describeFailure(code, itemCount, requiredOk, mappingNeedsFix);
 
         saveUsage(provider, channel, itemCount, cost, ok, message, platform);
 
@@ -133,8 +162,80 @@ public class DataSourceTestService {
                 .itemCount(itemCount)
                 .costYuan(cost)
                 .fields(probes)
+                .itemsPath(resolved.path())
+                .suggestedMapping(suggestedMapping)
+                .itemKeys(itemKeys)
                 .rawSample(truncate(mask(body, token), RAW_SAMPLE_LIMIT))
                 .build();
+    }
+
+    private static ResolvedList resolveList(JsonNode root, String configuredPath) {
+        if (StringUtils.hasText(configuredPath)) {
+            JsonNode items = JsonPathLite.read(root, configuredPath);
+            if (items != null && items.isArray()) {
+                return new ResolvedList(configuredPath.trim(), items);
+            }
+        }
+        for (String candidate : LIST_PATH_CANDIDATES) {
+            if (StringUtils.hasText(configuredPath) && candidate.equals(configuredPath.trim())) {
+                continue;
+            }
+            JsonNode items = JsonPathLite.read(root, candidate);
+            if (items != null && items.isArray() && !items.isEmpty()) {
+                return new ResolvedList(candidate, items);
+            }
+        }
+        return new ResolvedList(configuredPath, null);
+    }
+
+    private static List<TestResult.ItemKey> flattenKeys(JsonNode item) {
+        List<TestResult.ItemKey> out = new ArrayList<>();
+        if (item == null || !item.isObject()) {
+            return out;
+        }
+        item.fields().forEachRemaining(entry -> {
+            JsonNode value = entry.getValue();
+            if (value == null || value.isNull() || value.isObject() || value.isArray()) {
+                return;
+            }
+            String text = value.asText();
+            if (!StringUtils.hasText(text)) {
+                return;
+            }
+            out.add(TestResult.ItemKey.builder()
+                    .path("$." + entry.getKey())
+                    .sample(truncate(text, 60))
+                    .build());
+        });
+        return out;
+    }
+
+    private static Map<String, String> suggestMapping(JsonNode firstItem, List<TestResult.ItemKey> itemKeys) {
+        Map<String, String> suggested = new LinkedHashMap<>();
+        if (firstItem == null || itemKeys == null || itemKeys.isEmpty()) {
+            return suggested;
+        }
+        Map<String, String> byLower = new LinkedHashMap<>();
+        for (TestResult.ItemKey key : itemKeys) {
+            if (key.getPath() == null || key.getPath().length() < 3) {
+                continue;
+            }
+            String name = key.getPath().substring(2);
+            byLower.put(name.toLowerCase(), key.getPath());
+        }
+        for (Map.Entry<String, List<String>> hint : FIELD_NAME_HINTS.entrySet()) {
+            for (String candidate : hint.getValue()) {
+                String path = byLower.get(candidate.toLowerCase());
+                if (path != null) {
+                    suggested.put(hint.getKey(), path);
+                    break;
+                }
+            }
+        }
+        return suggested;
+    }
+
+    private record ResolvedList(String path, JsonNode items) {
     }
 
     private void saveUsage(DataSourceProvider provider, DataSourceChannel channel, int itemCount,
@@ -160,7 +261,7 @@ public class DataSourceTestService {
                 .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
-    private static String describeFailure(Integer code, int itemCount, boolean requiredOk) {
+    private static String describeFailure(Integer code, int itemCount, boolean requiredOk, boolean mappingNeedsFix) {
         if (code != null && code != 0) {
             return switch (code) {
                 case 100 -> "Token 无效或已失效";
@@ -178,7 +279,9 @@ public class DataSourceTestService {
             return "返回里没找到列表，检查列表路径";
         }
         if (!requiredOk) {
-            return "评价ID或原文没取到，检查字段映射";
+            return mappingNeedsFix
+                    ? "评价ID或原文没取到，可点「按样例改映射」再测"
+                    : "评价ID或原文没取到，检查字段映射";
         }
         return "没通过";
     }

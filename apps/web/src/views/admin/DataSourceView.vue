@@ -72,14 +72,14 @@
       <div class="panel" style="padding: 16px 20px">
         <p class="muted">
           以 Just One API 为例：接口地址填 <span class="ds-mono">https://api.justoneapi.com</span>。
-          配平台时可点「填入 Just One 模板」先写入现网路径（京东
-          <span class="ds-mono">/api/jdcom/product-comments-v1</span>、淘宝
-          <span class="ds-mono">/api/taobao-and-tmall/product-reviews-v3</span>、抖音
-          <span class="ds-mono">/api/douyin-e-commerce/item-comments-v1</span>、小红书
-          <span class="ds-mono">/api/xiaohongshu-rednote/note-comments-v2</span>、亚马逊
+          配平台时可点「填入 Just One 模板」写入官方教程路径（京东
+          <span class="ds-mono">/api/jd/get-item-comments/v1</span>、淘宝
+          <span class="ds-mono">/api/taobao/get-item-comment/v3</span>、抖音
+          <span class="ds-mono">/api/douyin-ec/get-item-comments/v1</span>、小红书
+          <span class="ds-mono">/api/xiaohongshu/get-note-comment/v2</span>、亚马逊
           <span class="ds-mono">/api/amazon/product-top-reviews-v1</span>、Shopee
-          <span class="ds-mono">/api/shopee/item-reviews-v1</span>），再改参数和字段映射。
-          填完点「测连通」真拉第 1 页，逐字段看取到没取到。测一次按条计费，通常几分钱。
+          <span class="ds-mono">/api/shopee/item-reviews-v1</span>）。
+          填完点「测连通」真拉第 1 页；列表路径或字段不对时，可按样例一键改映射。测一次按条计费，通常几分钱。
         </p>
         <p class="muted">
           评价ID 必须稳定，否则同一批评论每天重复拉、重复扣钱。列表路径和字段映射都在「配平台」里改，换服务商只改配置，不用改代码。
@@ -159,7 +159,7 @@
         </el-form-item>
         <el-form-item label="接口路径">
           <div style="display: flex; gap: 8px; width: 100%; align-items: center">
-            <el-input v-model="cForm.endpointPath" placeholder="/api/jdcom/product-comments-v1" />
+            <el-input v-model="cForm.endpointPath" placeholder="/api/jd/get-item-comments/v1" />
             <el-button text @click="applyJustOnePreset">填入 Just One 模板</el-button>
           </div>
         </el-form-item>
@@ -229,11 +229,27 @@
             </template>
           </el-table-column>
         </el-table>
-        <p v-if="!testResult.ok" class="muted">先看没取到的字段，多半是列表路径或字段映射填错了。</p>
+        <p v-if="testResult.itemsPath" class="cell-note">列表路径：{{ testResult.itemsPath }}</p>
+        <div v-if="testResult.itemKeys?.length" class="mt">
+          <p class="muted">第一条评价里看到的字段（对照改映射）：</p>
+          <el-table :data="testResult.itemKeys" size="small" empty-text="没有扁平字段">
+            <el-table-column label="路径" width="160" prop="path" />
+            <el-table-column label="样例" min-width="220" prop="sample" />
+          </el-table>
+        </div>
+        <p v-if="!testResult.ok" class="muted">先看没取到的字段，多半是列表路径或字段映射填错了。可点「按样例改映射」写回通道。</p>
       </div>
 
       <template #footer>
         <el-button @click="tVisible = false">关闭</el-button>
+        <el-button
+          v-permission="'admin:datasource:edit'"
+          :disabled="!canApplySuggestion"
+          :loading="applyingSuggestion"
+          @click="applyTestSuggestion"
+        >
+          按样例改映射
+        </el-button>
         <el-button type="primary" :loading="testing" @click="doTest">拉一次试试</el-button>
       </template>
     </el-dialog>
@@ -261,23 +277,23 @@ const JUSTONE_PRESETS: Record<
   { endpointPath: string; requestTemplate: string; itemsPath: string; mapping: Record<string, string>; pageSize: number }
 > = {
   jd: {
-    endpointPath: '/api/jdcom/product-comments-v1',
+    endpointPath: '/api/jd/get-item-comments/v1',
     requestTemplate: 'itemId=${productId}&page=${page}',
-    itemsPath: '$.data',
+    itemsPath: '$.data.data',
     mapping: {
-      reviewId: '$.id',
+      reviewId: '$.commentId',
       content: '$.content',
       reviewTime: '$.creationTime',
-      likeCount: '$.likeCount',
-      productId: '$.skuId',
+      likeCount: '$.usefulVoteCount',
+      productId: '$.productId',
       sourceUrl: '$.url',
     },
-    pageSize: 20,
+    pageSize: 10,
   },
   taobao: {
-    endpointPath: '/api/taobao-and-tmall/product-reviews-v3',
-    requestTemplate: 'itemId=${productId}&page=${page}',
-    itemsPath: '$.data',
+    endpointPath: '/api/taobao/get-item-comment/v3',
+    requestTemplate: 'itemId=${productId}&orderType=feedbackdate&page=${page}',
+    itemsPath: '$.data.comments',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -289,9 +305,9 @@ const JUSTONE_PRESETS: Record<
     pageSize: 20,
   },
   douyin: {
-    endpointPath: '/api/douyin-e-commerce/item-comments-v1',
-    requestTemplate: 'productId=${productId}&page=${page}',
-    itemsPath: '$.data',
+    endpointPath: '/api/douyin-ec/get-item-comments/v1',
+    requestTemplate: 'itemId=${productId}&page=${page}',
+    itemsPath: '$.data.Comments',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -303,9 +319,9 @@ const JUSTONE_PRESETS: Record<
     pageSize: 20,
   },
   xiaohongshu: {
-    endpointPath: '/api/xiaohongshu-rednote/note-comments-v2',
-    requestTemplate: 'noteId=${productId}&page=${page}',
-    itemsPath: '$.data',
+    endpointPath: '/api/xiaohongshu/get-note-comment/v2',
+    requestTemplate: 'noteId=${productId}&sort=latest&lastCursor=',
+    itemsPath: '$.data.comments',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -387,8 +403,14 @@ const pVisible = ref(false)
 const cVisible = ref(false)
 const tVisible = ref(false)
 const testing = ref(false)
+const applyingSuggestion = ref(false)
 const testResult = ref<any>(null)
 const currentProvider = ref<any>(null)
+
+const canApplySuggestion = computed(() => {
+  if (!testResult.value || !currentProvider.value) return false
+  return !!(testResult.value.itemsPath || (testResult.value.suggestedMapping && Object.keys(testResult.value.suggestedMapping).length))
+})
 
 const pForm = reactive<any>(emptyProvider())
 const cForm = reactive<any>(emptyChannel())
@@ -544,15 +566,53 @@ async function doTest() {
   }
   testing.value = true
   try {
+    const providerId = currentProvider.value.id
     const resp = await http.post(
-      `/admin/datasource/providers/${currentProvider.value.id}/test`,
+      `/admin/datasource/providers/${providerId}/test`,
       null,
       { params: { platform: tForm.platform, productId: tForm.productId } },
     )
     testResult.value = resp.data.data
     await load()
+    currentProvider.value = providers.value.find((item) => item.id === providerId) || currentProvider.value
   } finally {
     testing.value = false
+  }
+}
+
+async function applyTestSuggestion() {
+  if (!canApplySuggestion.value || !currentProvider.value) {
+    return
+  }
+  const channel = (currentProvider.value.channels || []).find((item: any) => item.platform === tForm.platform)
+  if (!channel) {
+    ElMessage.warning('这个平台还没配通道，请先点「配平台」保存')
+    return
+  }
+  let mapping: Record<string, string> = {}
+  try {
+    mapping = channel.reviewMapping ? JSON.parse(channel.reviewMapping) : {}
+  } catch {
+    mapping = {}
+  }
+  const suggested = testResult.value.suggestedMapping || {}
+  mapping = { ...mapping, ...suggested }
+  const payload = {
+    ...channel,
+    itemsPath: testResult.value.itemsPath || channel.itemsPath,
+    reviewMapping: JSON.stringify(mapping),
+  }
+  applyingSuggestion.value = true
+  try {
+    await http.put(`/admin/datasource/providers/${currentProvider.value.id}/channels`, payload)
+    ElMessage.success('已按样例改好映射，建议再拉一次试试')
+    await load()
+    currentProvider.value = providers.value.find((item) => item.id === currentProvider.value.id) || currentProvider.value
+    await doTest()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '写入失败，请稍后重试')
+  } finally {
+    applyingSuggestion.value = false
   }
 }
 
