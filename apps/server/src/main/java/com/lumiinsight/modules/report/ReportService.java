@@ -253,12 +253,12 @@ public class ReportService {
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "这个月结论没有可用原评，不能生成洞察。");
         }
-        ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId, attrs), evidence);
+        String periodYm = period.toString();
+        ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId, attrs, periodYm), evidence);
         if (brief != null) {
             sections.add(0, brief);
         }
         notifyProgress(progress, "正在生成月度洞察（第 3 / 3 步）");
-        String periodYm = period.toString();
         Report row = reportMapper.selectOne(new LambdaQueryWrapper<Report>()
                 .eq(Report::getProjectId, projectId)
                 .eq(Report::getPeriodYm, periodYm)

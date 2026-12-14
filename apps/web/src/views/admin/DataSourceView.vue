@@ -71,11 +71,15 @@
       <h3>先怎么填</h3>
       <div class="panel" style="padding: 16px 20px">
         <p class="muted">
-          以 Just One API 为例：接口地址填 <span class="ds-mono">https://api.justoneapi.com</span>，京东评论的路径是
-          <span class="ds-mono">/api/jd/get-item-comments/v1</span>，参数模板填
-          <span class="ds-mono">itemId=${productId}&amp;page=${page}</span>，列表路径填
-          <span class="ds-mono">$.data</span>。字段映射决定哪一列是原文、哪一列是评价ID，填完点「测连通」，
-          系统会真拉第 1 页，把每个字段取到的样子列出来。测一次会按条计费，通常几分钱。
+          以 Just One API 为例：接口地址填 <span class="ds-mono">https://api.justoneapi.com</span>。
+          配平台时可点「填入 Just One 模板」先写入现网路径（京东
+          <span class="ds-mono">/api/jdcom/product-comments-v1</span>、淘宝
+          <span class="ds-mono">/api/taobao-and-tmall/product-reviews-v3</span>、抖音
+          <span class="ds-mono">/api/douyin-e-commerce/item-comments-v1</span>、小红书
+          <span class="ds-mono">/api/xiaohongshu-rednote/note-comments-v2</span>、亚马逊
+          <span class="ds-mono">/api/amazon/product-top-reviews-v1</span>、Shopee
+          <span class="ds-mono">/api/shopee/item-reviews-v1</span>），再改参数和字段映射。
+          填完点「测连通」真拉第 1 页，逐字段看取到没取到。测一次按条计费，通常几分钱。
         </p>
         <p class="muted">
           评价ID 必须稳定，否则同一批评论每天重复拉、重复扣钱。列表路径和字段映射都在「配平台」里改，换服务商只改配置，不用改代码。
@@ -154,7 +158,10 @@
           </el-select>
         </el-form-item>
         <el-form-item label="接口路径">
-          <el-input v-model="cForm.endpointPath" placeholder="/api/jd/get-item-comments/v1" />
+          <div style="display: flex; gap: 8px; width: 100%; align-items: center">
+            <el-input v-model="cForm.endpointPath" placeholder="/api/jdcom/product-comments-v1" />
+            <el-button text @click="applyJustOnePreset">填入 Just One 模板</el-button>
+          </div>
         </el-form-item>
         <el-form-item label="参数模板">
           <el-input v-model="cForm.requestTemplate" placeholder="itemId=${productId}&page=${page}" />
@@ -249,6 +256,129 @@ const PLATFORMS = [
   { code: 'shopee', name: 'Shopee' },
 ]
 
+const JUSTONE_PRESETS: Record<
+  string,
+  { endpointPath: string; requestTemplate: string; itemsPath: string; mapping: Record<string, string>; pageSize: number }
+> = {
+  jd: {
+    endpointPath: '/api/jdcom/product-comments-v1',
+    requestTemplate: 'itemId=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.content',
+      reviewTime: '$.creationTime',
+      likeCount: '$.likeCount',
+      productId: '$.skuId',
+      sourceUrl: '$.url',
+    },
+    pageSize: 20,
+  },
+  taobao: {
+    endpointPath: '/api/taobao-and-tmall/product-reviews-v3',
+    requestTemplate: 'itemId=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.content',
+      reviewTime: '$.feedbackDate',
+      likeCount: '$.useful',
+      productId: '$.auctionNumId',
+      sourceUrl: '$.url',
+    },
+    pageSize: 20,
+  },
+  douyin: {
+    endpointPath: '/api/douyin-e-commerce/item-comments-v1',
+    requestTemplate: 'productId=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.content',
+      reviewTime: '$.create_time',
+      likeCount: '$.digg_count',
+      productId: '$.product_id',
+      sourceUrl: '$.url',
+    },
+    pageSize: 20,
+  },
+  xiaohongshu: {
+    endpointPath: '/api/xiaohongshu-rednote/note-comments-v2',
+    requestTemplate: 'noteId=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.content',
+      reviewTime: '$.create_time',
+      likeCount: '$.like_count',
+      productId: '$.note_id',
+      sourceUrl: '$.url',
+    },
+    pageSize: 20,
+  },
+  amazon: {
+    endpointPath: '/api/amazon/product-top-reviews-v1',
+    requestTemplate: 'asin=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.body',
+      reviewTime: '$.date',
+      likeCount: '$.helpfulVotes',
+      productId: '$.asin',
+      sourceUrl: '$.url',
+    },
+    pageSize: 10,
+  },
+  shopee: {
+    endpointPath: '/api/shopee/item-reviews-v1',
+    requestTemplate: 'itemId=${productId}&page=${page}',
+    itemsPath: '$.data',
+    mapping: {
+      reviewId: '$.id',
+      content: '$.comment',
+      reviewTime: '$.ctime',
+      likeCount: '$.like_count',
+      productId: '$.itemid',
+      sourceUrl: '$.url',
+    },
+    pageSize: 20,
+  },
+}
+
+function emptyProvider() {
+  return {
+    id: null,
+    name: 'Just One API',
+    baseUrl: 'https://api.justoneapi.com',
+    apiKey: '',
+    protocol: 'HTTP_JSON',
+    pricePerItem: 0.015,
+    dailyBudgetYuan: 50,
+    dailyItemLimit: 5000,
+    maxPagesPerRun: 20,
+    timeoutMs: 120000,
+    maxRetry: 1,
+    enabled: 1,
+    remark: '四平台评价，按条计费',
+  }
+}
+
+function emptyChannel(platform = 'jd') {
+  const preset = JUSTONE_PRESETS[platform] || JUSTONE_PRESETS.jd
+  return {
+    platform,
+    endpointPath: '',
+    httpMethod: 'GET',
+    requestTemplate: preset.requestTemplate,
+    itemsPath: preset.itemsPath,
+    reviewMapping: JSON.stringify(preset.mapping, null, 2),
+    pageSize: preset.pageSize,
+    supportsCompetitor: 1,
+    enabled: 1,
+  }
+}
+
 const auth = useAuthStore()
 const canEdit = computed(() => auth.has('admin:datasource:edit'))
 
@@ -270,47 +400,19 @@ const testablePlatforms = computed(() => {
   return PLATFORMS.filter((item) => enabled.includes(item.code))
 })
 
-function emptyProvider() {
-  return {
-    id: null,
-    name: '',
-    baseUrl: '',
-    apiKey: '',
-    protocol: 'HTTP_JSON',
-    pricePerItem: 0.01,
-    dailyBudgetYuan: 50,
-    dailyItemLimit: 5000,
-    maxPagesPerRun: 20,
-    timeoutMs: 120000,
-    maxRetry: 1,
-    enabled: 1,
-    remark: '',
+function applyJustOnePreset() {
+  const preset = JUSTONE_PRESETS[cForm.platform]
+  if (!preset) {
+    ElMessage.warning('这个平台还没有 Just One 模板')
+    return
   }
-}
-
-function emptyChannel(platform = 'jd') {
-  return {
-    platform,
-    endpointPath: '',
-    httpMethod: 'GET',
-    requestTemplate: 'itemId=${productId}&page=${page}',
-    itemsPath: '$.data',
-    reviewMapping: JSON.stringify(
-      {
-        reviewId: '$.id',
-        content: '$.content',
-        reviewTime: '$.creationTime',
-        likeCount: '$.likeCount',
-        productId: '$.skuId',
-        sourceUrl: '$.url',
-      },
-      null,
-      2,
-    ),
-    pageSize: 20,
-    supportsCompetitor: 1,
-    enabled: 1,
-  }
+  cForm.endpointPath = preset.endpointPath
+  cForm.requestTemplate = preset.requestTemplate
+  cForm.itemsPath = preset.itemsPath
+  cForm.reviewMapping = JSON.stringify(preset.mapping, null, 2)
+  cForm.pageSize = preset.pageSize
+  cForm.httpMethod = 'GET'
+  ElMessage.success('已填入 ' + platformLabel(cForm.platform) + ' 的 Just One 模板，请再测连通核对字段')
 }
 
 async function load() {

@@ -42,7 +42,7 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">差评会先收成几类问题；归并不了时仍按方面排。点数字或下面一条，标题和原话跟着换，评论也会筛到对应方面。</p>
+      <p class="muted">跟页头「洞察月份」联动。差评先按方面排；点数字或下面一条，标题和原话跟着换，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <h3 class="brief-title">{{ picked.title }}</h3>
@@ -827,7 +827,9 @@ async function loadMood() {
     const { data } = await http.get(`/projects/${id}/mood-timeline`)
     mood.value = data.data
     const points = data.data?.points || []
-    if (points.length && !points.some((item: { key: string }) => item.key === moodKey.value)) {
+    if (reportMonth.value && points.some((item: { key: string }) => item.key === reportMonth.value)) {
+      moodKey.value = reportMonth.value
+    } else if (points.length && !points.some((item: { key: string }) => item.key === moodKey.value)) {
       const burst = points.find((item: { burst?: boolean }) => item.burst)
       moodKey.value = (burst || points[0]).key
     }
@@ -838,12 +840,17 @@ async function loadMood() {
   }
 }
 
-function pickMood(row: { key: string }) {
+async function pickMood(row: { key: string }) {
   moodKey.value = row.key
+  if (!row.key || reportMonth.value === row.key) {
+    return
+  }
+  reportMonth.value = row.key
+  await onReportMonthChange()
 }
 
-function openMood(row: { key: string; aspect?: string; quotes?: any[] }) {
-  moodKey.value = row.key
+async function openMood(row: { key: string; aspect?: string; quotes?: any[] }) {
+  await pickMood(row)
   alertEvidences.value = row.quotes || []
   alertDrawer.value = true
   if (row.aspect) onSelectAspect(row.aspect)
@@ -873,7 +880,11 @@ async function loadHit() {
 async function loadBrief() {
   briefLoading.value = true
   try {
-    const { data } = await http.get(`/projects/${id}/brief`, { timeout: 15000, silent: true } as any)
+    const { data } = await http.get(`/projects/${id}/brief`, {
+      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+      timeout: 15000,
+      silent: true,
+    } as any)
     brief.value = data.data
     const first = data.data?.issues?.[0]
     if (first && !briefPicksHas(briefKey.value, data.data)) briefKey.value = first.key
@@ -910,7 +921,15 @@ async function loadLatestReport() {
 }
 
 async function onReportMonthChange() {
-  await loadLatestReport()
+  briefKey.value = ''
+  if (reportMonth.value) {
+    moodKey.value = reportMonth.value
+    month.value = reportMonth.value
+  }
+  await Promise.all([loadLatestReport(), loadBrief(), loadMood()])
+  if (reportMonth.value) {
+    searchReviews()
+  }
 }
 
 async function openInsight() {

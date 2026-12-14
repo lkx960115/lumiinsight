@@ -51,45 +51,55 @@ public class BriefService {
     }
 
     public ProjectBrief brief(Long projectId) {
+        return brief(projectId, null);
+    }
+
+    public ProjectBrief brief(Long projectId, String month) {
         projectService.requireVisible(projectId);
         // 打开项目页要快：不在这里等差评归并（Worker/向量/模型）。归并留给报告生成；页上先按方面排。
-        return briefUnchecked(projectId, List.of());
+        return briefUnchecked(projectId, List.of(), month);
     }
 
     public ProjectBrief briefUnchecked(Long projectId) {
-        return briefUnchecked(projectId, null);
+        return briefUnchecked(projectId, null, null);
     }
 
     public ProjectBrief briefUnchecked(Long projectId, List<AspectAttribution> ready) {
+        return briefUnchecked(projectId, ready, null);
+    }
+
+    public ProjectBrief briefUnchecked(Long projectId, List<AspectAttribution> ready, String monthRaw) {
         Project project = projectMapper.selectById(projectId);
         List<Review> counted = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
                         .eq(Review::getProjectId, projectId)
                         .eq(Review::getCounted, 1)
         );
+        YearMonth focus = resolveFocus(counted, monthRaw);
         Map<Long, Review> byId = new HashMap<>();
         long analyzed = 0;
         long neg = 0;
-        YearMonth latest = null;
+        long scopedCount = 0;
         Map<String, Long> platforms = new HashMap<>();
         Map<YearMonth, Long> negByMonth = new HashMap<>();
         for (Review review : counted) {
             byId.put(review.getId(), review);
+            YearMonth month = monthOf(review);
+            if (month != null && "neg".equals(review.getSentiment())) {
+                negByMonth.merge(month, 1L, Long::sum);
+            }
+            if (focus != null && !focus.equals(month)) {
+                continue;
+            }
+            scopedCount++;
             if (StringUtils.hasText(review.getPlatform())) {
                 platforms.merge(review.getPlatform(), 1L, Long::sum);
-            }
-            YearMonth month = monthOf(review);
-            if (month != null && (latest == null || month.isAfter(latest))) {
-                latest = month;
             }
             if (!StringUtils.hasText(review.getSentiment())) {
                 continue;
             }
             analyzed++;
-            if ("neg".equals(review.getSentiment()) && month != null) {
-                neg++;
-                negByMonth.merge(month, 1L, Long::sum);
-            } else if ("neg".equals(review.getSentiment())) {
+            if ("neg".equals(review.getSentiment())) {
                 neg++;
             }
         }
@@ -108,15 +118,18 @@ public class BriefService {
                     continue;
                 }
                 String name = row.getAspectName().trim();
-                aspectNeg.computeIfAbsent(name, key -> new long[1])[0]++;
                 Review review = byId.get(row.getReviewId());
-                Review current = aspectQuote.get(name);
-                if (current == null || newer(review, current)) {
-                    aspectQuote.put(name, review);
-                }
                 YearMonth month = monthOf(review);
                 if (month != null) {
                     aspectMonthNeg.computeIfAbsent(name, key -> new HashMap<>()).merge(month, 1L, Long::sum);
+                }
+                if (focus != null && !focus.equals(month)) {
+                    continue;
+                }
+                aspectNeg.computeIfAbsent(name, key -> new long[1])[0]++;
+                Review current = aspectQuote.get(name);
+                if (current == null || newer(review, current)) {
+                    aspectQuote.put(name, review);
                 }
             }
         }
@@ -126,6 +139,7 @@ public class BriefService {
                 .map(Map.Entry::getKey)
                 .limit(3)
                 .toList();
+        String monthPrefix = focus == null ? "本月" : focus.getMonthValue() + " 月";
         List<ProjectBrief.Pick> aspectIssues = new ArrayList<>();
         for (String name : ranked) {
             Review quote = aspectQuote.get(name);
@@ -133,7 +147,7 @@ public class BriefService {
                     .key("issue:" + name)
                     .kind("issue")
                     .name(name)
-                    .title("本月先改" + name)
+                    .title(monthPrefix + "先改" + name)
                     .count(aspectNeg.get(name)[0])
                     .quote(quoteOf(quote))
                     .aspect(name)
@@ -141,23 +155,26 @@ public class BriefService {
                     .build());
         }
         List<AspectAttribution> attrs = ready != null ? ready : attributionService.forProject(projectId, true);
-        List<ProjectBrief.Pick> issues = clusterIssues(attrs);
+        List<ProjectBrief.Pick> issues = clusterIssues(attrs, monthPrefix);
         if (issues.isEmpty()) {
             issues = aspectIssues;
         }
         ProjectBrief.Pick top = issues.isEmpty() ? null : issues.get(0);
         List<String> competitors = competitorsOf(project);
         String mainModel = project == null ? "" : project.getMainModel();
+        List<Review> scoped = focus == null
+                ? counted
+                : counted.stream().filter(review -> focus.equals(monthOf(review))).toList();
         List<ProjectBrief.Pick> signals = new ArrayList<>();
-        signals.add(alertOf(top, latest, aspectMonthNeg));
-        signals.add(hitOf(counted, competitors, mainModel, aspectNeg, aspectQuote));
-        signals.add(burstOf(counted, latest, negByMonth));
+        signals.add(alertOf(top, focus, aspectMonthNeg));
+        signals.add(hitOf(scoped, competitors, mainModel, aspectNeg, aspectQuote));
+        signals.add(burstOf(counted, focus, negByMonth));
         int percent = analyzed <= 0 ? 0 : (int) Math.round(neg * 100.0 / analyzed);
         return ProjectBrief.builder()
                 .headline(top == null ? "还没有能改品的判断" : top.getTitle())
                 .quote(top == null ? "" : top.getQuote())
-                .monthLabel(latest == null ? "" : latest.getMonthValue() + " 月")
-                .counted(counted.size())
+                .monthLabel(focus == null ? "" : focus.getMonthValue() + " 月")
+                .counted(scopedCount)
                 .negPercent(percent)
                 .issues(issues)
                 .platforms(platformRows(platforms))
@@ -165,10 +182,29 @@ public class BriefService {
                 .build();
     }
 
-    private static List<ProjectBrief.Pick> clusterIssues(List<AspectAttribution> attrs) {
+    private static YearMonth resolveFocus(List<Review> counted, String monthRaw) {
+        if (StringUtils.hasText(monthRaw)) {
+            try {
+                return YearMonth.parse(monthRaw.trim());
+            } catch (Exception e) {
+                return null;
+            }
+        }
+        YearMonth latest = null;
+        for (Review review : counted) {
+            YearMonth month = monthOf(review);
+            if (month != null && (latest == null || month.isAfter(latest))) {
+                latest = month;
+            }
+        }
+        return latest;
+    }
+
+    private static List<ProjectBrief.Pick> clusterIssues(List<AspectAttribution> attrs, String monthPrefix) {
         if (attrs == null || attrs.isEmpty()) {
             return List.of();
         }
+        String prefix = StringUtils.hasText(monthPrefix) ? monthPrefix : "本月";
         List<ProjectBrief.Pick> out = new ArrayList<>();
         for (AspectAttribution row : attrs) {
             if (row == null || row.isUnavailable() || row.getClusters() == null || !StringUtils.hasText(row.getAspect())) {
@@ -185,7 +221,7 @@ public class BriefService {
                         .key("cluster:" + row.getAspect() + ":" + cluster.getGroupId())
                         .kind("cluster")
                         .name(cluster.getName())
-                        .title("本月先改" + cluster.getName())
+                        .title(prefix + "先改" + cluster.getName())
                         .count(cluster.getCount())
                         .quote(cluster.getQuote() == null ? "" : cluster.getQuote())
                         .aspect(row.getAspect())

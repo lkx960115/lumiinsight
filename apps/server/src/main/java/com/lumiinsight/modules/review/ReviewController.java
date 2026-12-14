@@ -41,8 +41,11 @@ public class ReviewController {
 
     @GetMapping("/brief")
     @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
-    public ApiResult<ProjectBrief> brief(@PathVariable Long projectId) {
-        return ApiResult.ok(briefService.brief(projectId));
+    public ApiResult<ProjectBrief> brief(
+            @PathVariable Long projectId,
+            @RequestParam(required = false) String month
+    ) {
+        return ApiResult.ok(briefService.brief(projectId, month));
     }
 
     @GetMapping("/hit-teardown")
