@@ -6,6 +6,7 @@
         <p class="muted">
           {{ project.brand }} {{ project.mainModel }} · {{ deliveryLabel(project.delivery) }} · 评论 {{ project.reviewCount }} 条{{ competitorNote }}
           <template v-if="latestReport && reportMonth"> · {{ formatMonth(reportMonth) }}洞察已生成，可打开</template>
+          <template v-else-if="!reportMonths.length"> · 还没有带时间的评论，请先同步或导入后再选洞察月份</template>
         </p>
       </div>
       <div class="page-actions">
@@ -19,7 +20,13 @@
         >
           <el-option v-for="m in reportMonths" :key="m" :label="formatMonth(m)" :value="m" />
         </el-select>
-        <el-button v-permission="'report:generate'" :disabled="busy" @click="generateReport">生成本月洞察</el-button>
+        <el-button
+          v-permission="'report:generate'"
+          :disabled="busy || !reportMonths.length || !reportMonth"
+          @click="generateReport"
+        >
+          生成本月洞察
+        </el-button>
         <el-button text :disabled="!reportMonth" @click="openInsight">打开洞察</el-button>
         <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerClean">仅清洗</el-button>
         <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerAnalyze">仅分析</el-button>
@@ -1101,10 +1108,18 @@ async function upload(opt: UploadRequestOptions) {
 
 async function generateReport() {
   if (busy.value) return
+  if (!reportMonths.value.length) {
+    ElMessage.warning('还没有带时间的评论，请先同步或导入后再生成本月洞察')
+    return
+  }
+  if (!reportMonth.value) {
+    ElMessage.warning('请先选择洞察月份')
+    return
+  }
   reportBusy.value = true
   try {
     const { data } = await http.post(`/projects/${id}/reports`, null, {
-      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+      params: { month: reportMonth.value },
     })
     ElMessage.success('已生成本月洞察')
     await loadReportMonths()

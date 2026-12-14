@@ -67,6 +67,12 @@ final class ReportPptWriter {
         if (StringUtils.hasText(report.getMainModel())) {
             meta.add(report.getMainModel());
         }
+        if (StringUtils.hasText(report.getPeriodLabel())) {
+            meta.add(report.getPeriodLabel());
+        }
+        if (StringUtils.hasText(report.getDeliveryLabel())) {
+            meta.add(report.getDeliveryLabel());
+        }
         if (!meta.isEmpty()) {
             text(slide, new Rectangle(MARGIN, 280, CONTENT_W, 28), String.join(" · ", meta), 16, MUTED, false);
         }

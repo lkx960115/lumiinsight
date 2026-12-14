@@ -51,6 +51,12 @@ final class ReportPdfWriter {
             if (StringUtils.hasText(report.getMainModel())) {
                 meta.add(report.getMainModel());
             }
+            if (StringUtils.hasText(report.getPeriodLabel())) {
+                meta.add(report.getPeriodLabel());
+            }
+            if (StringUtils.hasText(report.getDeliveryLabel())) {
+                meta.add(report.getDeliveryLabel());
+            }
             if (!meta.isEmpty()) {
                 cursor.block(String.join(" · ", meta), SMALL, MUTED, 16);
             }
