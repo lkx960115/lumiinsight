@@ -6,6 +6,7 @@
         <p class="muted">按品牌、型号看评论洞察。连接京东、淘宝、抖音、小红书本店后同步评价。</p>
       </div>
       <div class="page-actions">
+        <el-button text @click="router.push('/app/guide')">怎么用</el-button>
         <el-button text @click="guideVisible = true">怎么走一遍</el-button>
         <el-button v-permission="'project:edit'" type="primary" @click="openEdit()">新建项目</el-button>
       </div>

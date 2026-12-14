@@ -60,7 +60,14 @@
             <div class="row-actions">
               <el-button v-permission="'admin:datasource:edit'" text @click="openProvider(row)">编辑</el-button>
               <el-button v-permission="'admin:datasource:edit'" text @click="openChannel(row)">配平台</el-button>
-              <el-button v-permission="'admin:datasource:edit'" text @click="openTest(row)">测连通</el-button>
+              <el-button
+                v-permission="'admin:datasource:edit'"
+                text
+                :disabled="!row.hasKey"
+                @click="openTest(row)"
+              >
+                测连通
+              </el-button>
             </div>
           </template>
         </el-table-column>
@@ -610,6 +617,10 @@ async function saveChannel() {
 }
 
 function openTest(row: any) {
+  if (!row?.hasKey) {
+    ElMessage.warning('请先编辑填入 Token，再测连通')
+    return
+  }
   currentProvider.value = row
   testResult.value = null
   tForm.productId = ''
@@ -621,6 +632,10 @@ function openTest(row: any) {
 }
 
 async function doTest() {
+  if (!currentProvider.value?.hasKey) {
+    ElMessage.warning('请先编辑填入 Token，再测连通')
+    return
+  }
   if (!tForm.productId) {
     return
   }
