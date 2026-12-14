@@ -27,7 +27,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -217,11 +221,11 @@ public class ImportService {
             if (!StringUtils.hasText(platformRaw)) {
                 throw new IllegalArgumentException(ImportColumnMapper.missingPlatformMessage());
             }
-            throw new IllegalArgumentException("平台「" + platformRaw + "」无法识别。请填京东、淘宝、小红书或抖音");
+            throw new IllegalArgumentException("平台「" + platformRaw + "」无法识别。请填京东、淘宝、小红书、抖音、亚马逊或 Shopee");
         }
         String platform = PlatformNormalizer.normalize(platformRaw);
         String content = row.getContent().trim();
-        LocalDateTime time = parseTime(row.getReviewTime());
+        LocalDateTime time = parseTime(row.getReviewTime(), platform);
         String contentHash = HashUtil.sha256(platform + "|" + content);
         String reviewId = StringUtils.hasText(row.getReviewId()) ? row.getReviewId().trim() : contentHash;
         Long exists = reviewMapper.selectCount(new LambdaQueryWrapper<Review>()
@@ -419,11 +423,17 @@ public class ImportService {
         return "\"" + s + "\"";
     }
 
-    private static LocalDateTime parseTime(String raw) {
+    private static LocalDateTime parseTime(String raw, String platform) {
         if (!StringUtils.hasText(raw)) {
             return null;
         }
-        String v = raw.trim().replace("T", " ");
+        ZoneId zone = PlatformNormalizer.zoneOf(platform);
+        String trimmed = raw.trim();
+        LocalDateTime fromOffset = parseOffsetTime(trimmed, zone);
+        if (fromOffset != null) {
+            return fromOffset;
+        }
+        String v = trimmed.replace("T", " ");
         if (v.matches("\\d{5}(\\.\\d+)?")) {
             try {
                 double serial = Double.parseDouble(v);
@@ -446,9 +456,30 @@ public class ImportService {
             }
         }
         try {
-            return LocalDateTime.parse(raw.trim());
+            return LocalDateTime.parse(trimmed);
         } catch (Exception e) {
             throw new IllegalArgumentException("时间「" + raw + "」无法识别。请用 2026-04-01 12:00 这种格式");
+        }
+    }
+
+    /** 带时区的时间转到该平台当地墙钟，月份按当地算 */
+    private static LocalDateTime parseOffsetTime(String raw, ZoneId zone) {
+        try {
+            if (raw.endsWith("Z") || raw.matches(".*[+-]\\d{2}:?\\d{2}$")) {
+                return OffsetDateTime.parse(raw).atZoneSameInstant(zone).toLocalDateTime();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (raw.contains("T") && (raw.endsWith("Z") || raw.contains("+"))) {
+                return Instant.parse(raw).atZone(zone).toLocalDateTime();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            return ZonedDateTime.parse(raw).withZoneSameInstant(zone).toLocalDateTime();
+        } catch (Exception ignored) {
+            return null;
         }
     }
 

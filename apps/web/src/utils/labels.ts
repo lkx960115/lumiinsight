@@ -3,6 +3,8 @@ export const PLATFORM_LABEL: Record<string, string> = {
   jd: '京东',
   taobao: '淘宝',
   douyin: '抖音',
+  amazon: '亚马逊',
+  shopee: 'Shopee',
 }
 
 export function platformLabel(code?: string | null) {

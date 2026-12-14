@@ -245,6 +245,8 @@ const PLATFORMS = [
   { code: 'taobao', name: '淘宝/天猫' },
   { code: 'douyin', name: '抖音' },
   { code: 'xiaohongshu', name: '小红书' },
+  { code: 'amazon', name: '亚马逊' },
+  { code: 'shopee', name: 'Shopee' },
 ]
 
 const auth = useAuthStore()

@@ -140,3 +140,9 @@ jd,售后推诿，换货等了一周,2026-04-06 10:00:00,SKU-C05,RC005,7,anonC05
 taobao,亮度够，就是遥控器难配对,2026-04-07 10:00:00,SKU-C06,RC006,8,anonC06,星辉竞品灯,https://example.com/r/c6
 douyin,包装简陋，灯罩有划痕,2026-04-08 10:00:00,SKU-C07,RC007,9,anonC07,星辉竞品灯,https://example.com/r/c7
 xiaohongshu,智能联动经常掉线，不如演示那款稳,2026-04-09 10:00:00,SKU-C08,RC008,10,anonC08,星辉竞品灯,https://example.com/r/c8
+amazon,Color temperature feels too cool in the evening,2026-03-16 18:00:00,AMZ-0001,RAZ001,4,anonAZ01,演示吸顶灯,https://www.amazon.com/dp/AMZ0001
+shopee,Brightness is enough for living room,2026-03-17 20:00:00,SP-0001,RSP001,3,anonSP01,演示吸顶灯,https://shopee.sg/product/SP0001
+amazon,Remote pairing failed twice before it worked,2026-04-02 09:30:00,AMZ-0002,RAZ002,2,anonAZ02,演示吸顶灯,https://www.amazon.com/dp/AMZ0002
+shopee,Packaging was crushed but the light still works,2026-04-03 14:00:00,SP-0002,RSP002,1,anonSP02,演示吸顶灯,https://shopee.sg/product/SP0002
+amazon,Competitor looks brighter in photos but flickers more,2026-04-04 11:00:00,AMZ-C01,RAZC01,5,anonAZC1,星辉竞品灯,https://www.amazon.com/dp/AMZC01
+shopee,Cheaper than Demo but after-sales reply is slow,2026-04-05 16:00:00,SP-C01,RSPC01,2,anonSPC1,星辉竞品灯,https://shopee.sg/product/SPC01

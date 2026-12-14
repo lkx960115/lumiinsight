@@ -36,7 +36,7 @@ import java.util.concurrent.Executor;
 @Service
 public class ChannelSyncService {
 
-    static final List<String> PLATFORMS = List.of("jd", "taobao", "douyin", "xiaohongshu");
+    static final List<String> PLATFORMS = List.copyOf(PlatformNormalizer.ALL_CODES);
 
     private final ProjectService projectService;
     private final ImportService importService;
@@ -141,10 +141,10 @@ public class ChannelSyncService {
         job.setMessage(live
                 ? (platforms.size() == 1
                 ? "正在从数据服务拉" + platformLabel(platforms.get(0)) + "…"
-                : "正在从数据服务拉京东、淘宝、抖音、小红书…")
+                : "正在从数据服务拉各平台…")
                 : (platforms.size() == 1
                 ? "正在连接" + platformLabel(platforms.get(0)) + "…"
-                : "正在连接京东、淘宝、抖音、小红书…"));
+                : "正在连接各平台…"));
         job.setCreatedBy(SecurityUtils.requireUser().getUserId());
         importJobMapper.insert(job);
         auditService.record("channel.sync", "import_job", filename);
@@ -400,6 +400,8 @@ public class ChannelSyncService {
             case "taobao" -> "https://detail.tmall.com/item.htm?id=";
             case "douyin" -> "https://haohuo.jinritemai.com/views/product/item?id=";
             case "xiaohongshu" -> "https://www.xiaohongshu.com/goods-detail/";
+            case "amazon" -> "https://www.amazon.com/dp/";
+            case "shopee" -> "https://shopee.sg/product/";
             default -> "https://item.jd.com/";
         };
     }
@@ -426,6 +428,8 @@ public class ChannelSyncService {
             case "taobao" -> head + "官方旗舰店";
             case "douyin" -> head + "抖音小店";
             case "xiaohongshu" -> head + "小红书号";
+            case "amazon" -> head + " Amazon Store";
+            case "shopee" -> head + " Shopee Store";
             default -> head;
         };
     }
@@ -457,6 +461,12 @@ public class ChannelSyncService {
         if (name.contains("小红书")) {
             hit.add("xiaohongshu");
         }
+        if (name.contains("亚马逊")) {
+            hit.add("amazon");
+        }
+        if (name.toLowerCase().contains("shopee") || name.contains("虾皮")) {
+            hit.add("shopee");
+        }
         return hit.isEmpty() ? new ArrayList<>(PLATFORMS) : hit;
     }
 
@@ -469,13 +479,7 @@ public class ChannelSyncService {
     }
 
     private static String platformLabel(String platform) {
-        return switch (platform) {
-            case "jd" -> "京东";
-            case "taobao" -> "淘宝";
-            case "douyin" -> "抖音";
-            case "xiaohongshu" -> "小红书";
-            default -> platform;
-        };
+        return PlatformNormalizer.labelOf(platform);
     }
 
     private static void pause() {

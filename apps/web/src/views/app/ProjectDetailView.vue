@@ -179,7 +179,7 @@
           <p class="muted">{{ hit?.message || '还没有竞品可拆。填写竞品并导入对应评论后，再点清洗并分析。' }}</p>
           <div v-if="competitorNames.length" class="row-actions">
             <el-button v-permission="'project:edit'" text @click="openEdit">改竞品名称</el-button>
-            <el-button v-permission="'import:execute'" text :disabled="busy" @click="syncAll">同步四个平台</el-button>
+            <el-button v-permission="'import:execute'" text :disabled="busy" @click="syncAll">同步各平台</el-button>
           </div>
         </template>
       </div>
@@ -198,7 +198,7 @@
         <el-upload :show-file-list="false" :http-request="upload" accept=".xlsx,.xls,.csv">
           <el-button v-permission="'import:execute'" text>导入文件</el-button>
         </el-upload>
-        <el-button v-permission="'import:execute'" type="primary" :disabled="busy" @click="syncAll">同步四个平台</el-button>
+        <el-button v-permission="'import:execute'" type="primary" :disabled="busy" @click="syncAll">同步各平台</el-button>
       </div>
       <el-table :data="shops" class="mt" empty-text="还没有店铺。保存项目后再回来。">
         <el-table-column label="平台" min-width="88">
@@ -302,6 +302,8 @@
           <el-option label="京东" value="jd" />
           <el-option label="淘宝" value="taobao" />
           <el-option label="抖音" value="douyin" />
+          <el-option label="亚马逊" value="amazon" />
+          <el-option label="Shopee" value="shopee" />
         </el-select>
         <el-select v-model="sentiment" clearable placeholder="全部情感" style="width: 120px" @change="searchReviews">
           <el-option label="正向" value="pos" />
@@ -410,12 +412,16 @@
             <el-checkbox label="jd">京东</el-checkbox>
             <el-checkbox label="taobao">淘宝</el-checkbox>
             <el-checkbox label="douyin">抖音</el-checkbox>
+            <el-checkbox label="amazon">亚马逊</el-checkbox>
+            <el-checkbox label="shopee">Shopee</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -485,6 +491,8 @@ const form = reactive({
     taobao: '',
     douyin: '',
     xiaohongshu: '',
+    amazon: '',
+    shopee: '',
   },
 })
 let pollTimer: ReturnType<typeof setInterval> | null = null
@@ -569,7 +577,7 @@ const reviewEmptyText = computed(() => {
     return '没有相近的原评。试试换个说法，或改回搜原文。'
   }
   if (hasReviewFilter.value) return '没有符合条件的评论。试试重置筛选。'
-  return '还没有评论。请先同步四个平台，再点清洗并分析。'
+  return '还没有评论。请先同步各平台，再点清洗并分析。'
 })
 
 function searchReviews() {
@@ -644,6 +652,8 @@ function openEdit() {
   form.channelProducts.taobao = products.taobao || ''
   form.channelProducts.douyin = products.douyin || ''
   form.channelProducts.xiaohongshu = products.xiaohongshu || ''
+  form.channelProducts.amazon = products.amazon || ''
+  form.channelProducts.shopee = products.shopee || ''
   competitorsText.value = competitorNames.value.join(',')
   keywordsText.value = (row.keywords || []).join(',')
   editVisible.value = true
@@ -663,6 +673,8 @@ async function saveProject() {
       taobao: form.channelProducts.taobao,
       douyin: form.channelProducts.douyin,
       xiaohongshu: form.channelProducts.xiaohongshu,
+      amazon: form.channelProducts.amazon,
+      shopee: form.channelProducts.shopee,
     },
   })
   ElMessage.success('已保存')

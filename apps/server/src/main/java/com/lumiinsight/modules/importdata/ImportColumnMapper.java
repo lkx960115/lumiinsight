@@ -133,7 +133,7 @@ final class ImportColumnMapper {
     }
 
     static String missingPlatformMessage() {
-        return "没有平台。请加「平台」列，或把文件名带上京东、淘宝、小红书或抖音";
+        return "没有平台。请加「平台」列，或把文件名带上京东、淘宝、小红书、抖音、亚马逊或 Shopee";
     }
 
     static String emptyRowsMessage() {

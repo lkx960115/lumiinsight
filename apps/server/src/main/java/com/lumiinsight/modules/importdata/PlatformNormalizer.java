@@ -2,10 +2,17 @@ package com.lumiinsight.modules.importdata;
 
 import com.lumiinsight.common.exception.BizException;
 
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
 public final class PlatformNormalizer {
+
+    public static final List<String> ALL_CODES = List.of(
+            "jd", "taobao", "douyin", "xiaohongshu", "amazon", "shopee"
+    );
+
     private static final Map<String, String> ALIAS = Map.ofEntries(
             Map.entry("xiaohongshu", "xiaohongshu"),
             Map.entry("xhs", "xiaohongshu"),
@@ -23,7 +30,14 @@ public final class PlatformNormalizer {
             Map.entry("tmall", "taobao"),
             Map.entry("douyin", "douyin"),
             Map.entry("抖音", "douyin"),
-            Map.entry("抖店", "douyin")
+            Map.entry("抖店", "douyin"),
+            Map.entry("amazon", "amazon"),
+            Map.entry("amz", "amazon"),
+            Map.entry("亚马逊", "amazon"),
+            Map.entry("亞馬遜", "amazon"),
+            Map.entry("shopee", "shopee"),
+            Map.entry("虾皮", "shopee"),
+            Map.entry("蝦皮", "shopee")
     );
 
     private PlatformNormalizer() {
@@ -39,7 +53,8 @@ public final class PlatformNormalizer {
             mapped = ALIAS.get(raw.trim());
         }
         if (mapped == null) {
-            throw BizException.of("IMPORT_INVALID", "平台「" + raw + "」无法识别。请填京东、淘宝、小红书或抖音");
+            throw BizException.of("IMPORT_INVALID",
+                    "平台「" + raw + "」无法识别。请填京东、淘宝、小红书、抖音、亚马逊或 Shopee");
         }
         return mapped;
     }
@@ -51,5 +66,32 @@ public final class PlatformNormalizer {
         } catch (BizException e) {
             return false;
         }
+    }
+
+    /** 月份按当地时间：海外站用当地时区墙钟；国内默认上海 */
+    public static ZoneId zoneOf(String platform) {
+        String code;
+        try {
+            code = normalize(platform);
+        } catch (BizException e) {
+            return ZoneId.of("Asia/Shanghai");
+        }
+        return switch (code) {
+            case "amazon" -> ZoneId.of("America/Los_Angeles");
+            case "shopee" -> ZoneId.of("Asia/Singapore");
+            default -> ZoneId.of("Asia/Shanghai");
+        };
+    }
+
+    public static String labelOf(String platform) {
+        return switch (platform == null ? "" : platform) {
+            case "jd" -> "京东";
+            case "taobao" -> "淘宝";
+            case "douyin" -> "抖音";
+            case "xiaohongshu" -> "小红书";
+            case "amazon" -> "亚马逊";
+            case "shopee" -> "Shopee";
+            default -> platform == null ? "" : platform;
+        };
     }
 }

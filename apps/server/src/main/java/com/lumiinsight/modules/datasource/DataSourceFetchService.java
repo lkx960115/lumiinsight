@@ -92,7 +92,7 @@ public class DataSourceFetchService {
     }
 
     public boolean anyLiveRoute() {
-        for (String platform : List.of("jd", "taobao", "douyin", "xiaohongshu")) {
+        for (String platform : PlatformNormalizer.ALL_CODES) {
             if (liveRoute(platform).isPresent()) {
                 return true;
             }

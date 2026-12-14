@@ -32,6 +32,16 @@ public class ChannelAdapterConfig {
     }
 
     @Bean
+    public ChannelAdapter amazonAdapter() {
+        return new UnimplementedChannelAdapter("amazon");
+    }
+
+    @Bean
+    public ChannelAdapter shopeeAdapter() {
+        return new UnimplementedChannelAdapter("shopee");
+    }
+
+    @Bean
     public ChannelAdapterRegistry channelAdapterRegistry(List<ChannelAdapter> adapters) {
         Map<String, ChannelAdapter> map = adapters.stream()
                 .collect(Collectors.toMap(ChannelAdapter::platform, Function.identity()));
