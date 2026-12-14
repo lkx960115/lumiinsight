@@ -126,7 +126,7 @@
       </div>
     </el-card>
 
-    <el-dialog v-model="exportVisible" title="导出报告" width="560px">
+    <el-dialog v-model="exportVisible" title="导出洞察" width="560px">
       <p class="muted">PDF 方便发给领导；PPT 方便会上讲解；表格方便筛选引用；文稿方便粘贴转发。都会带引用编号，对应文末原评。</p>
       <template #footer>
         <el-button @click="exportVisible = false">取消</el-button>
@@ -266,10 +266,10 @@ async function download(format: 'xlsx' | 'md' | 'pdf' | 'pptx') {
 }
 
 function filenameFromHeader(raw: unknown, format: 'xlsx' | 'md' | 'pdf' | 'pptx') {
-  const fallback = format === 'xlsx' ? '口碑报告.xlsx'
-    : format === 'pdf' ? '口碑报告.pdf'
-      : format === 'pptx' ? '口碑报告.pptx'
-        : '口碑报告.md'
+  const fallback = format === 'xlsx' ? '月度洞察.xlsx'
+    : format === 'pdf' ? '月度洞察.pdf'
+      : format === 'pptx' ? '月度洞察.pptx'
+        : '月度洞察.md'
   const header = String(raw || '')
   const star = header.match(/filename\*=UTF-8''([^;]+)/i)
   if (star) {

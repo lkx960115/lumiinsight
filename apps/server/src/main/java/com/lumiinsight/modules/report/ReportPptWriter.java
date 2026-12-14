@@ -58,7 +58,7 @@ final class ReportPptWriter {
 
     private static void cover(XMLSlideShow ppt, ReportView report) {
         XSLFSlide slide = newSlide(ppt);
-        text(slide, new Rectangle(MARGIN, 150, CONTENT_W, 36), "产品洞察口碑报告", 16, MUTED, false);
+        text(slide, new Rectangle(MARGIN, 150, CONTENT_W, 36), "产品洞察 · 月度洞察", 16, MUTED, false);
         text(slide, new Rectangle(MARGIN, 196, CONTENT_W, 72), nullToEmpty(report.getTitle()), 32, INK, true);
         List<String> meta = new ArrayList<>();
         if (StringUtils.hasText(report.getBrand())) {
@@ -150,7 +150,7 @@ final class ReportPptWriter {
         if (cites == null || cites.isEmpty()) {
             XSLFSlide slide = newSlide(ppt);
             heading(slide, "引用");
-            body(slide, List.of("这份报告还没有可带走的原评。"), 108);
+            body(slide, List.of("这份洞察还没有可带走的原评。"), 108);
             return;
         }
         int from = 0;

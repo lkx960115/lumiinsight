@@ -492,9 +492,9 @@ public class ReportExporter {
     }
 
     private static String safeName(String title) {
-        String raw = StringUtils.hasText(title) ? title.trim() : "口碑报告";
+        String raw = StringUtils.hasText(title) ? title.trim() : "月度洞察";
         String cleaned = raw.replaceAll("[\\\\/:*?\"<>|]", "_");
-        return cleaned.isBlank() ? "口碑报告" : cleaned;
+        return cleaned.isBlank() ? "月度洞察" : cleaned;
     }
 
     private static String nullToEmpty(String text) {
