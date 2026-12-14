@@ -681,10 +681,18 @@ async function loadReportMonths() {
     if (!reportMonth.value && reportMonths.value.length) {
       reportMonth.value = reportMonths.value[0]
     }
-    await loadLatestReport()
+    if (reportMonth.value) {
+      month.value = reportMonth.value
+      moodKey.value = reportMonth.value
+    }
   } catch {
     reportMonths.value = []
   }
+}
+
+/** 依赖页头「洞察月份」的面板：先定月份再拉 */
+async function loadMonthPanels() {
+  await Promise.all([loadLatestReport(), loadBrief(), loadMood(), loadAlerts()])
 }
 
 function deliveryFromRow(row: any) {
@@ -759,7 +767,12 @@ async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
   if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief(), loadHit(), loadMood()])
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadHit()])
+  await loadReportMonths()
+  await loadMonthPanels()
+  if (reportMonth.value) {
+    searchReviews()
+  }
 }
 
 async function loadAlerts() {
@@ -1232,8 +1245,6 @@ async function downloadErrors(jobId: number) {
 onMounted(async () => {
   await loadPacks()
   await load()
-  await loadReportMonths()
-  await loadAlerts()
   if (runningJob.value) {
     watchingJobId.value = Number(runningJob.value.id) || null
     startPoll()
