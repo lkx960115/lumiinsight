@@ -52,7 +52,7 @@ type Overview = {
   months?: MonthItem[]
 }
 
-const props = defineProps<{ overview: Overview | null }>()
+const props = defineProps<{ overview: Overview | null; selectedMonth?: string }>()
 const emit = defineEmits<{ 'select-aspect': [name: string]; 'select-month': [month: string] }>()
 
 const pieEl = ref<HTMLElement | null>(null)
@@ -247,9 +247,28 @@ function render() {
         splitLine: { lineStyle: { color: c.line } },
       },
       series: [
-        { name: '正向', type: 'bar', stack: 'month', barWidth: 18, data: months.value.map((item) => item.pos), itemStyle: { color: c.pos } },
-        { name: '负向', type: 'bar', stack: 'month', data: months.value.map((item) => item.neg), itemStyle: { color: c.neg } },
-        { name: '中性', type: 'bar', stack: 'month', data: months.value.map((item) => item.neu), itemStyle: { color: c.neu } },
+        {
+          name: '正向',
+          type: 'bar',
+          stack: 'month',
+          barWidth: 18,
+          cursor: 'pointer',
+          data: months.value.map((item) => monthBar(item.pos, item.label, c.pos, c.ink)),
+        },
+        {
+          name: '负向',
+          type: 'bar',
+          stack: 'month',
+          cursor: 'pointer',
+          data: months.value.map((item) => monthBar(item.neg, item.label, c.neg, c.ink)),
+        },
+        {
+          name: '中性',
+          type: 'bar',
+          stack: 'month',
+          cursor: 'pointer',
+          data: months.value.map((item) => monthBar(item.neu, item.label, c.neu, c.ink)),
+        },
       ],
     }, true)
   } else if (trendChart) {
@@ -262,6 +281,16 @@ function monthLabel(raw: string) {
   const match = String(raw || '').match(/^(\d{4})-(\d{2})$/)
   if (!match) return raw
   return `${match[1]}年${Number(match[2])}月`
+}
+
+function monthBar(value: number, label: string, color: string, ink: string) {
+  const selected = Boolean(props.selectedMonth && props.selectedMonth === label)
+  return {
+    value,
+    itemStyle: selected
+      ? { color, borderColor: ink, borderWidth: 2 }
+      : { color },
+  }
 }
 
 async function refresh() {
@@ -282,6 +311,7 @@ function onResize() {
 }
 
 watch(() => props.overview, () => refresh(), { deep: true })
+watch(() => props.selectedMonth, () => refresh())
 // 换主题后重画，图表颜色与文字跟着 token 变
 watch(() => theme.current, async () => {
   await nextTick()

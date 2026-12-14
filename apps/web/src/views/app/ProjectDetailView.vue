@@ -81,7 +81,7 @@
 
     <el-card class="block">
       <template #header>舆情</template>
-      <p class="muted">声量、突发和原话按月排在一起。点一个月，上面换判断；点查看原评能回到当月原话。</p>
+      <p class="muted">声量、突发和原话按月排在一起。当前洞察月会标出来。点一个月，上面换判断；点查看原评能回到当月原话。</p>
       <div v-loading="moodLoading">
         <template v-if="moodPoint">
           <h3 class="brief-title">{{ moodPoint.title }}</h3>
@@ -95,8 +95,11 @@
             empty-text="还没有带时间的评论。同步或导入后再看。"
             @row-click="pickMood"
           >
-            <el-table-column label="月份" min-width="88">
-              <template #default="{ row }">{{ row.label }}</template>
+            <el-table-column label="月份" min-width="110">
+              <template #default="{ row }">
+                {{ row.label }}
+                <p v-if="row.key === moodKey" class="cell-note">当前洞察月</p>
+              </template>
             </el-table-column>
             <el-table-column label="声量" width="88">
               <template #default="{ row }">{{ row.volume }}</template>
@@ -197,8 +200,13 @@
 
     <el-card class="block">
       <template #header>评论概览</template>
-      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月；按月情感仍是全量走势，点某一月可切换洞察月份。点方面条可看对应原评。</p>
-      <OverviewCharts :overview="overview" @select-aspect="onSelectAspect" @select-month="pickOverviewMonth" />
+      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月；按月情感仍是全量走势，当前月描边标出，点某一月可切换洞察月份。点方面条可看对应原评。</p>
+      <OverviewCharts
+        :overview="overview"
+        :selected-month="reportMonth"
+        @select-aspect="onSelectAspect"
+        @select-month="pickOverviewMonth"
+      />
     </el-card>
 
     <el-card class="block">
