@@ -157,6 +157,10 @@ public class ReportService {
     }
 
     public Page<ReportView> page(long page, long size) {
+        return page(page, size, null, null);
+    }
+
+    public Page<ReportView> page(long page, long size, String month, String keyword) {
         LambdaQueryWrapper<Report> q = new LambdaQueryWrapper<Report>().orderByDesc(Report::getId);
         List<Long> visible = projectService.visibleProjectIdsForCurrent();
         if (visible != null) {
@@ -165,11 +169,72 @@ public class ReportService {
             }
             q.in(Report::getProjectId, visible);
         }
+        String period = normalizeMonth(month);
+        if (StringUtils.hasText(period)) {
+            q.eq(Report::getPeriodYm, period);
+        }
+        String key = keyword == null ? "" : keyword.trim();
+        if (StringUtils.hasText(key)) {
+            List<Long> matchedProjects = matchProjectIds(key, visible);
+            q.and(w -> {
+                w.like(Report::getTitle, key);
+                if (!matchedProjects.isEmpty()) {
+                    w.or().in(Report::getProjectId, matchedProjects);
+                }
+            });
+        }
         Page<Report> raw = reportMapper.selectPage(new Page<>(page, size), q);
         Map<Long, Project> projects = loadProjects(raw.getRecords().stream().map(Report::getProjectId).distinct().toList());
         Page<ReportView> out = new Page<>(raw.getCurrent(), raw.getSize(), raw.getTotal());
         out.setRecords(raw.getRecords().stream().map(row -> toListItem(row, projects.get(row.getProjectId()))).toList());
         return out;
+    }
+
+    public List<String> listMonths() {
+        LambdaQueryWrapper<Report> q = new LambdaQueryWrapper<Report>()
+                .select(Report::getPeriodYm)
+                .isNotNull(Report::getPeriodYm)
+                .ne(Report::getPeriodYm, "")
+                .orderByDesc(Report::getPeriodYm);
+        List<Long> visible = projectService.visibleProjectIdsForCurrent();
+        if (visible != null) {
+            if (visible.isEmpty()) {
+                return List.of();
+            }
+            q.in(Report::getProjectId, visible);
+        }
+        return reportMapper.selectList(q).stream()
+                .map(Report::getPeriodYm)
+                .filter(StringUtils::hasText)
+                .map(String::trim)
+                .distinct()
+                .sorted(Comparator.reverseOrder())
+                .toList();
+    }
+
+    private List<Long> matchProjectIds(String keyword, List<Long> visible) {
+        LambdaQueryWrapper<Project> pq = new LambdaQueryWrapper<Project>()
+                .and(w -> w.like(Project::getName, keyword)
+                        .or().like(Project::getBrand, keyword)
+                        .or().like(Project::getMainModel, keyword));
+        if (visible != null) {
+            if (visible.isEmpty()) {
+                return List.of();
+            }
+            pq.in(Project::getId, visible);
+        }
+        return projectMapper.selectList(pq).stream().map(Project::getId).toList();
+    }
+
+    private static String normalizeMonth(String month) {
+        if (!StringUtils.hasText(month)) {
+            return null;
+        }
+        try {
+            return YearMonth.parse(month.trim()).toString();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     public ReportView latest(Long projectId) {

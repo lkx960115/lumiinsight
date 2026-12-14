@@ -30,9 +30,17 @@ public class ReportController {
     @PreAuthorize("hasAuthority('report:view')")
     public ApiResult<Page<ReportView>> page(
             @RequestParam(defaultValue = "1") long page,
-            @RequestParam(defaultValue = "10") long size
+            @RequestParam(defaultValue = "10") long size,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String keyword
     ) {
-        return ApiResult.ok(reportService.page(page, size));
+        return ApiResult.ok(reportService.page(page, size, month, keyword));
+    }
+
+    @GetMapping("/reports/months")
+    @PreAuthorize("hasAuthority('report:view')")
+    public ApiResult<java.util.List<String>> months() {
+        return ApiResult.ok(reportService.listMonths());
     }
 
     @GetMapping("/reports/{id}")
