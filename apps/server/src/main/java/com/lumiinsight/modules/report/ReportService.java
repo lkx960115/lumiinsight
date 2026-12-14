@@ -22,8 +22,10 @@ import com.lumiinsight.modules.report.entity.Report;
 import com.lumiinsight.modules.report.mapper.ReportMapper;
 import com.lumiinsight.modules.review.AttributionService;
 import com.lumiinsight.modules.review.BriefService;
+import com.lumiinsight.modules.review.HitTeardownService;
 import com.lumiinsight.modules.review.ReviewQueryService;
 import com.lumiinsight.modules.review.dto.AspectAttribution;
+import com.lumiinsight.modules.review.dto.HitTeardown;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.entity.Review;
@@ -65,6 +67,7 @@ public class ReportService {
     private final WorkerClient workerClient;
     private final BriefService briefService;
     private final AttributionService attributionService;
+    private final HitTeardownService hitTeardownService;
 
     public ReportService(
             ReportMapper reportMapper,
@@ -81,7 +84,8 @@ public class ReportService {
             LlmUsageService llmUsageService,
             WorkerClient workerClient,
             BriefService briefService,
-            AttributionService attributionService
+            AttributionService attributionService,
+            HitTeardownService hitTeardownService
     ) {
         this.reportMapper = reportMapper;
         this.projectMapper = projectMapper;
@@ -98,6 +102,7 @@ public class ReportService {
         this.workerClient = workerClient;
         this.briefService = briefService;
         this.attributionService = attributionService;
+        this.hitTeardownService = hitTeardownService;
     }
 
     public ReportView generateForProject(Long projectId) {
@@ -190,6 +195,7 @@ public class ReportService {
         List<ReportView.Section> sections = reportComposer.compose(project, overview, evidence, countedReviews);
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
         sections = insertAttribution(sections, attrs, evidence);
+        sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null), evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
@@ -294,6 +300,99 @@ public class ReportService {
             return null;
         }
         return ReportView.Section.builder().code("attribution").title("差评收成几类").claims(claims).build();
+    }
+
+    private static List<ReportView.Section> insertHitTeardown(
+            List<ReportView.Section> sections,
+            HitTeardown hit,
+            List<Evidence> evidence
+    ) {
+        ReportView.Section section = hitSection(hit, evidence);
+        if (section == null) {
+            return sections;
+        }
+        List<ReportView.Section> out = new ArrayList<>(sections.size() + 1);
+        boolean inserted = false;
+        for (ReportView.Section row : sections) {
+            out.add(row);
+            if (!inserted && "compete".equals(row.getCode())) {
+                out.add(section);
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            out.add(section);
+        }
+        return out;
+    }
+
+    private static ReportView.Section hitSection(HitTeardown hit, List<Evidence> evidence) {
+        if (hit == null || hit.getAspects() == null || hit.getAspects().isEmpty() || !StringUtils.hasText(hit.getHeadline())) {
+            return null;
+        }
+        Map<Long, Long> evidenceByReview = new LinkedHashMap<>();
+        for (Evidence row : evidence) {
+            if (row.getReviewId() != null && row.getId() != null) {
+                evidenceByReview.putIfAbsent(row.getReviewId(), row.getId());
+            }
+        }
+        List<ReportView.Claim> claims = new ArrayList<>();
+        List<Long> headIds = new ArrayList<>();
+        Long rivalEvidence = hit.getRivalReviewId() == null ? null : evidenceByReview.get(hit.getRivalReviewId());
+        Long ownEvidence = hit.getOwnReviewId() == null ? null : evidenceByReview.get(hit.getOwnReviewId());
+        if (rivalEvidence != null) {
+            headIds.add(rivalEvidence);
+        }
+        if (ownEvidence != null && !headIds.contains(ownEvidence)) {
+            headIds.add(ownEvidence);
+        }
+        if (!headIds.isEmpty()) {
+            StringBuilder head = new StringBuilder(hit.getHeadline()).append("。");
+            if (StringUtils.hasText(hit.getRivalQuote())) {
+                head.append(hit.getRival()).append("：「").append(hit.getRivalQuote()).append("」");
+            }
+            if (StringUtils.hasText(hit.getOwnQuote())) {
+                head.append(" 本品：「").append(hit.getOwnQuote()).append("」");
+            }
+            claims.add(ReportView.Claim.builder().text(head.toString()).evidenceIds(headIds).build());
+        }
+        for (HitTeardown.AspectHit aspect : hit.getAspects()) {
+            if (aspect == null || !StringUtils.hasText(aspect.getAspect())) {
+                continue;
+            }
+            List<Long> ids = new ArrayList<>();
+            Long rivalId = aspect.getRivalReviewId() == null ? null : evidenceByReview.get(aspect.getRivalReviewId());
+            Long ownId = aspect.getOwnReviewId() == null ? null : evidenceByReview.get(aspect.getOwnReviewId());
+            if (rivalId != null) {
+                ids.add(rivalId);
+            }
+            if (ownId != null && !ids.contains(ownId)) {
+                ids.add(ownId);
+            }
+            if (ids.isEmpty()) {
+                continue;
+            }
+            StringBuilder text = new StringBuilder(aspect.getAspect()).append("：");
+            if (aspect.getRivalPos() > 0 && StringUtils.hasText(aspect.getRivalQuote())) {
+                text.append(hit.getRival()).append("正向 ").append(aspect.getRivalPos())
+                        .append(" 条，「").append(aspect.getRivalQuote()).append("」。");
+            } else {
+                text.append(hit.getRival()).append("这一面还没有可对照的卖点原话。");
+            }
+            if (aspect.getOwnNeg() > 0 && StringUtils.hasText(aspect.getOwnQuote())) {
+                text.append("本品负向 ").append(aspect.getOwnNeg())
+                        .append(" 条，「").append(aspect.getOwnQuote()).append("」。");
+            } else if (aspect.isGap()) {
+                text.append("本品还缺能对上的原话。");
+            } else {
+                text.append("本品这一面还没有差评原话。");
+            }
+            claims.add(ReportView.Claim.builder().text(text.toString()).evidenceIds(ids).build());
+        }
+        if (claims.isEmpty()) {
+            return null;
+        }
+        return ReportView.Section.builder().code("hit").title("爆品拆解").claims(claims).build();
     }
 
     private static ReportView.Section briefSection(ProjectBrief brief, List<Evidence> evidence) {

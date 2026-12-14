@@ -84,12 +84,60 @@
     </el-card>
 
     <el-card class="block">
-      <template #header>竞品</template>
-      <p class="muted">名称要和评论里的商品名对得上。改完后重新生成报告，对照才会更新。</p>
-      <p v-if="competitorNames.length">{{ competitorNames.join('、') }}</p>
-      <p v-else>还没有填写竞品。点编辑补上名称，并导入对应评论。</p>
-      <div class="row-actions">
-        <el-button v-permission="'project:edit'" text @click="openEdit">编辑</el-button>
+      <template #header>爆品拆解</template>
+      <p class="muted">选一个竞品，按方面看它靠什么卖、本品缺哪几句原话。名称要和评论里的商品名对得上。</p>
+      <div v-if="competitorNames.length" class="toolbar">
+        <el-select v-model="hitRival" placeholder="选择竞品" style="width: 220px" @change="loadHit">
+          <el-option v-for="name in competitorNames" :key="name" :label="name" :value="name" />
+        </el-select>
+        <el-button v-permission="'project:edit'" text @click="openEdit">编辑竞品</el-button>
+      </div>
+      <div v-else class="row-actions">
+        <el-button v-permission="'project:edit'" text @click="openEdit">填写竞品</el-button>
+      </div>
+      <div v-loading="hitLoading">
+        <template v-if="hit?.headline">
+          <h3 class="brief-title">{{ hit.headline }}</h3>
+          <p v-if="hit.rivalQuote" class="brief-quote">{{ hit.rival }}：「{{ hit.rivalQuote }}」</p>
+          <p v-if="hit.ownQuote" class="brief-quote">本品：「{{ hit.ownQuote }}」</p>
+          <el-table :data="hit.aspects || []" class="mt" empty-text="这个竞品还没有可拆的方面。请先清洗并分析。">
+            <el-table-column label="方面" min-width="100">
+              <template #default="{ row }">{{ row.aspect }}</template>
+            </el-table-column>
+            <el-table-column label="竞品靠什么卖" min-width="220">
+              <template #default="{ row }">
+                <template v-if="row.rivalPos > 0 && row.rivalQuote">
+                  正向 {{ row.rivalPos }} 条
+                  <p class="cell-note">「{{ row.rivalQuote }}」</p>
+                </template>
+                <span v-else class="muted">还没有卖点原话</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="本品缺的原话" min-width="220">
+              <template #default="{ row }">
+                <template v-if="row.ownNeg > 0 && row.ownQuote">
+                  负向 {{ row.ownNeg }} 条
+                  <p class="cell-note">「{{ row.ownQuote }}」</p>
+                </template>
+                <span v-else class="muted">{{ row.gap ? '还缺能对上的原话' : '这一面还没有差评' }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <div class="row-actions">
+                  <el-button text :disabled="!row.rivalQuote && !row.ownQuote" @click="openHit(row)">查看原评</el-button>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+        <template v-else-if="!hitLoading">
+          <p class="muted">{{ hit?.message || '还没有竞品可拆。填写竞品并导入对应评论后，再点清洗并分析。' }}</p>
+          <div v-if="competitorNames.length" class="row-actions">
+            <el-button v-permission="'project:edit'" text @click="openEdit">改竞品名称</el-button>
+            <el-button v-permission="'import:execute'" text :disabled="busy" @click="syncAll">同步四个平台</el-button>
+          </div>
+        </template>
       </div>
     </el-card>
 
@@ -280,7 +328,7 @@
     <el-drawer v-model="alertDrawer" title="对应原评" size="480px">
       <div v-if="alertEvidences.length" class="report-evidence-list">
         <div v-for="item in alertEvidences" :key="item.id" class="report-evidence-item">
-          <p class="muted">{{ platformLabel(item.platform) }} · {{ formatDateTime(item.reviewTime) }} · {{ sentimentLabel(item.sentiment) }}{{ item.aspectName ? ' · ' + item.aspectName : '' }}</p>
+          <p class="muted">{{ evidenceMeta(item) }}</p>
           <p class="report-quote">{{ item.content || item.quote || '—' }}</p>
         </div>
       </div>
@@ -346,6 +394,9 @@ const alertsLoading = ref(false)
 const brief = ref<any>(null)
 const briefLoading = ref(false)
 const briefKey = ref('')
+const hit = ref<any>(null)
+const hitLoading = ref(false)
+const hitRival = ref('')
 const alertDrawer = ref(false)
 const alertEvidences = ref<any[]>([])
 const editVisible = ref(false)
@@ -491,7 +542,8 @@ async function saveProject() {
 async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief()])
+  if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief(), loadHit()])
   loadAlerts()
 }
 
@@ -507,9 +559,71 @@ async function loadAlerts() {
   }
 }
 
+function evidenceMeta(item: { platform?: string; reviewTime?: string; sentiment?: string; aspectName?: string }) {
+  const parts = []
+  if (item.platform) parts.push(platformLabel(item.platform))
+  if (item.reviewTime) parts.push(formatDateTime(item.reviewTime))
+  const sentiment = sentimentLabel(item.sentiment)
+  if (sentiment && sentiment !== '—') parts.push(sentiment)
+  if (item.aspectName) parts.push(item.aspectName)
+  return parts.join(' · ') || '原评'
+}
+
 function openAlert(item: { evidences?: any[] }) {
   alertEvidences.value = item.evidences || []
   alertDrawer.value = true
+}
+
+function openHit(row: {
+  aspect?: string
+  rivalQuote?: string
+  ownQuote?: string
+  rivalReviewId?: number
+  ownReviewId?: number
+}) {
+  const items: any[] = []
+  if (row.rivalQuote) {
+    items.push({
+      id: 'hit-rival-' + (row.rivalReviewId || row.aspect),
+      aspectName: (hit.value?.rival || '竞品') + ' · ' + (row.aspect || ''),
+      sentiment: 'pos',
+      quote: row.rivalQuote,
+      content: row.rivalQuote,
+    })
+  }
+  if (row.ownQuote) {
+    items.push({
+      id: 'hit-own-' + (row.ownReviewId || row.aspect),
+      aspectName: '本品 · ' + (row.aspect || ''),
+      sentiment: 'neg',
+      quote: row.ownQuote,
+      content: row.ownQuote,
+    })
+  }
+  alertEvidences.value = items
+  alertDrawer.value = true
+  if (row.aspect) onSelectAspect(row.aspect)
+}
+
+async function loadHit() {
+  if (!competitorNames.value.length) {
+    hit.value = null
+    hitRival.value = ''
+    return
+  }
+  if (!hitRival.value || !competitorNames.value.includes(hitRival.value)) {
+    hitRival.value = competitorNames.value[0]
+  }
+  hitLoading.value = true
+  try {
+    const { data } = await http.get(`/projects/${id}/hit-teardown`, { params: { rival: hitRival.value } })
+    hit.value = data.data
+    if (data.data?.rival) hitRival.value = data.data.rival
+  } catch {
+    hit.value = null
+  } finally {
+    hitLoading.value = false
+  }
 }
 
 async function loadBrief() {

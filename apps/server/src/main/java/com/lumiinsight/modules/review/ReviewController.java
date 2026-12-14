@@ -3,6 +3,7 @@ package com.lumiinsight.modules.review;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lumiinsight.common.api.ApiResult;
 import com.lumiinsight.modules.evidence.SemanticReviewService;
+import com.lumiinsight.modules.review.dto.HitTeardown;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.dto.ReviewView;
@@ -20,21 +21,33 @@ public class ReviewController {
     private final ReviewQueryService reviewQueryService;
     private final SemanticReviewService semanticReviewService;
     private final BriefService briefService;
+    private final HitTeardownService hitTeardownService;
 
     public ReviewController(
             ReviewQueryService reviewQueryService,
             SemanticReviewService semanticReviewService,
-            BriefService briefService
+            BriefService briefService,
+            HitTeardownService hitTeardownService
     ) {
         this.reviewQueryService = reviewQueryService;
         this.semanticReviewService = semanticReviewService;
         this.briefService = briefService;
+        this.hitTeardownService = hitTeardownService;
     }
 
     @GetMapping("/brief")
     @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
     public ApiResult<ProjectBrief> brief(@PathVariable Long projectId) {
         return ApiResult.ok(briefService.brief(projectId));
+    }
+
+    @GetMapping("/hit-teardown")
+    @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
+    public ApiResult<HitTeardown> hitTeardown(
+            @PathVariable Long projectId,
+            @RequestParam(required = false) String rival
+    ) {
+        return ApiResult.ok(hitTeardownService.teardown(projectId, rival));
     }
 
     @GetMapping("/overview")
