@@ -16,6 +16,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -58,6 +59,13 @@ public class AttributionService {
      * nameWithLlm=true 时用「差评归并」用途起中文类名；未配或失败时 Worker 会用原评摘录命名。
      */
     public List<AspectAttribution> forProject(Long projectId, boolean nameWithLlm) {
+        return forProject(projectId, nameWithLlm, null);
+    }
+
+    /**
+     * @param period 非空时只归并该月有效评论（月度洞察用）；空则看全部有效评论
+     */
+    public List<AspectAttribution> forProject(Long projectId, boolean nameWithLlm, YearMonth period) {
         if (projectId == null) {
             return List.of();
         }
@@ -69,9 +77,13 @@ public class AttributionService {
             );
             Map<Long, Review> byId = new HashMap<>();
             for (Review review : counted) {
-                if (review.getId() != null) {
-                    byId.put(review.getId(), review);
+                if (review.getId() == null) {
+                    continue;
                 }
+                if (period != null && !period.equals(monthOf(review))) {
+                    continue;
+                }
+                byId.put(review.getId(), review);
             }
             if (byId.isEmpty()) {
                 return List.of();
@@ -269,5 +281,12 @@ public class AttributionService {
             }
         }
         return ids;
+    }
+
+    private static YearMonth monthOf(Review review) {
+        if (review == null || review.getReviewTime() == null) {
+            return null;
+        }
+        return YearMonth.from(review.getReviewTime());
     }
 }

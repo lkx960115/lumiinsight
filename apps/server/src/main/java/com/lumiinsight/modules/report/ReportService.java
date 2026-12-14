@@ -244,7 +244,7 @@ public class ReportService {
         ProjectOverview overview = overviewOfMonth(projectId, countedReviews);
         notifyProgress(progress, "正在按原评写摘要和建议（第 2 / 3 步）");
         List<ReportView.Section> sections = reportComposer.compose(project, overview, evidence, countedReviews);
-        List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
+        List<AspectAttribution> attrs = attributionService.forProject(projectId, true, period);
         briefAttrCacheService.save(projectId, period, attrs);
         sections = insertAttribution(sections, attrs, evidence);
         sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null), evidence);
