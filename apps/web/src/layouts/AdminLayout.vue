@@ -65,7 +65,7 @@ async function checkHealth() {
   try {
     const { data } = await http.get('/health', { silent: true } as any)
     const h = data.data || {}
-    if (h.mysql === 'down') healthHint.value = '数据服务暂时连不上，请稍后重试。'
+    if (h.mysql === 'down') healthHint.value = '数据库暂时连不上，请稍后重试。'
     else if (h.worker === 'down') healthHint.value = '分析服务暂时连不上。请先启动分析进程，否则清洗并分析会失败。'
     else healthHint.value = ''
   } catch {

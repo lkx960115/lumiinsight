@@ -181,7 +181,7 @@
           <el-switch v-model="pForm.enabled" :active-value="1" :inactive-value="0" />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="pForm.remark" placeholder="如：四平台评价，按条计费" />
+          <el-input v-model="pForm.remark" placeholder="如：各平台评价，按条计费" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -449,7 +449,7 @@ function emptyProvider() {
     timeoutMs: 120000,
     maxRetry: 1,
     enabled: 1,
-    remark: '四平台评价，按条计费',
+    remark: '各平台评价，按条计费',
   }
 }
 
