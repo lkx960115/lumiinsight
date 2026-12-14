@@ -23,9 +23,11 @@ import com.lumiinsight.modules.report.mapper.ReportMapper;
 import com.lumiinsight.modules.review.AttributionService;
 import com.lumiinsight.modules.review.BriefService;
 import com.lumiinsight.modules.review.HitTeardownService;
+import com.lumiinsight.modules.review.MoodTimelineService;
 import com.lumiinsight.modules.review.ReviewQueryService;
 import com.lumiinsight.modules.review.dto.AspectAttribution;
 import com.lumiinsight.modules.review.dto.HitTeardown;
+import com.lumiinsight.modules.review.dto.MoodTimeline;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.entity.Review;
@@ -68,6 +70,7 @@ public class ReportService {
     private final BriefService briefService;
     private final AttributionService attributionService;
     private final HitTeardownService hitTeardownService;
+    private final MoodTimelineService moodTimelineService;
 
     public ReportService(
             ReportMapper reportMapper,
@@ -85,7 +88,8 @@ public class ReportService {
             WorkerClient workerClient,
             BriefService briefService,
             AttributionService attributionService,
-            HitTeardownService hitTeardownService
+            HitTeardownService hitTeardownService,
+            MoodTimelineService moodTimelineService
     ) {
         this.reportMapper = reportMapper;
         this.projectMapper = projectMapper;
@@ -103,6 +107,7 @@ public class ReportService {
         this.briefService = briefService;
         this.attributionService = attributionService;
         this.hitTeardownService = hitTeardownService;
+        this.moodTimelineService = moodTimelineService;
     }
 
     public ReportView generateForProject(Long projectId) {
@@ -196,6 +201,7 @@ public class ReportService {
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
         sections = insertAttribution(sections, attrs, evidence);
         sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null), evidence);
+        sections = insertMood(sections, moodTimelineService.timelineUnchecked(projectId), evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
@@ -393,6 +399,82 @@ public class ReportService {
             return null;
         }
         return ReportView.Section.builder().code("hit").title("爆品拆解").claims(claims).build();
+    }
+
+    private static List<ReportView.Section> insertMood(
+            List<ReportView.Section> sections,
+            MoodTimeline mood,
+            List<Evidence> evidence
+    ) {
+        ReportView.Section section = moodSection(mood, evidence);
+        if (section == null) {
+            return sections;
+        }
+        List<ReportView.Section> out = new ArrayList<>(sections);
+        int insertAt = -1;
+        for (int i = 0; i < out.size(); i++) {
+            String code = out.get(i).getCode();
+            if ("hit".equals(code) || "compete".equals(code)) {
+                insertAt = i + 1;
+            }
+        }
+        if (insertAt >= 0) {
+            out.add(insertAt, section);
+        } else {
+            out.add(section);
+        }
+        return out;
+    }
+
+    private static ReportView.Section moodSection(MoodTimeline mood, List<Evidence> evidence) {
+        if (mood == null || mood.getPoints() == null || mood.getPoints().isEmpty()) {
+            return null;
+        }
+        Map<Long, Long> evidenceByReview = new LinkedHashMap<>();
+        for (Evidence row : evidence) {
+            if (row.getReviewId() != null && row.getId() != null) {
+                evidenceByReview.putIfAbsent(row.getReviewId(), row.getId());
+            }
+        }
+        List<ReportView.Claim> claims = new ArrayList<>();
+        for (MoodTimeline.Point point : mood.getPoints()) {
+            if (point == null || !point.isBurst() || !StringUtils.hasText(point.getQuote())) {
+                continue;
+            }
+            Long evidenceId = point.getReviewId() == null ? null : evidenceByReview.get(point.getReviewId());
+            if (evidenceId == null) {
+                continue;
+            }
+            claims.add(ReportView.Claim.builder()
+                    .text(point.getTitle() + "。声量 " + point.getVolume() + "，负向 " + point.getNeg()
+                            + "。「" + point.getQuote() + "」")
+                    .evidenceIds(List.of(evidenceId))
+                    .build());
+        }
+        if (claims.isEmpty()) {
+            // still show latest month with quote so section isn't empty when no burst
+            for (MoodTimeline.Point point : mood.getPoints()) {
+                if (point == null || !StringUtils.hasText(point.getQuote()) || point.getNeg() <= 0) {
+                    continue;
+                }
+                Long evidenceId = point.getReviewId() == null ? null : evidenceByReview.get(point.getReviewId());
+                if (evidenceId == null) {
+                    continue;
+                }
+                claims.add(ReportView.Claim.builder()
+                        .text(point.getTitle() + "。声量 " + point.getVolume() + "，负向 " + point.getNeg()
+                                + "。「" + point.getQuote() + "」")
+                        .evidenceIds(List.of(evidenceId))
+                        .build());
+                if (claims.size() >= 3) {
+                    break;
+                }
+            }
+        }
+        if (claims.isEmpty()) {
+            return null;
+        }
+        return ReportView.Section.builder().code("mood").title("舆情").claims(claims).build();
     }
 
     private static ReportView.Section briefSection(ProjectBrief brief, List<Evidence> evidence) {

@@ -211,7 +211,7 @@ public class AskService {
 
     private List<ReviewView> retrieve(Long projectId, String question) {
         try {
-            List<ReviewView> semantic = semanticReviewService.search(projectId, question, null, null).getRecords();
+            List<ReviewView> semantic = semanticReviewService.search(projectId, question, null, null, null, null, null).getRecords();
             if (semantic != null && !semantic.isEmpty()) {
                 return semantic.stream().limit(8).toList();
             }
@@ -220,9 +220,9 @@ public class AskService {
         }
         String aspect = aspectIn(question);
         String keyword = aspect == null ? clip(question) : null;
-        List<ReviewView> rows = reviewQueryService.page(projectId, 1, 8, null, keyword, 1, aspect).getRecords();
+        List<ReviewView> rows = reviewQueryService.page(projectId, 1, 8, null, keyword, 1, aspect, null, null, null).getRecords();
         if ((rows == null || rows.isEmpty()) && aspect != null) {
-            rows = reviewQueryService.page(projectId, 1, 8, null, null, 1, aspect).getRecords();
+            rows = reviewQueryService.page(projectId, 1, 8, null, null, 1, aspect, null, null, null).getRecords();
         }
         return rows == null ? List.of() : rows;
     }

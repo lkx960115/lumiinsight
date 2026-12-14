@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lumiinsight.common.api.ApiResult;
 import com.lumiinsight.modules.evidence.SemanticReviewService;
 import com.lumiinsight.modules.review.dto.HitTeardown;
+import com.lumiinsight.modules.review.dto.MoodTimeline;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.dto.ReviewView;
@@ -22,17 +23,20 @@ public class ReviewController {
     private final SemanticReviewService semanticReviewService;
     private final BriefService briefService;
     private final HitTeardownService hitTeardownService;
+    private final MoodTimelineService moodTimelineService;
 
     public ReviewController(
             ReviewQueryService reviewQueryService,
             SemanticReviewService semanticReviewService,
             BriefService briefService,
-            HitTeardownService hitTeardownService
+            HitTeardownService hitTeardownService,
+            MoodTimelineService moodTimelineService
     ) {
         this.reviewQueryService = reviewQueryService;
         this.semanticReviewService = semanticReviewService;
         this.briefService = briefService;
         this.hitTeardownService = hitTeardownService;
+        this.moodTimelineService = moodTimelineService;
     }
 
     @GetMapping("/brief")
@@ -50,6 +54,12 @@ public class ReviewController {
         return ApiResult.ok(hitTeardownService.teardown(projectId, rival));
     }
 
+    @GetMapping("/mood-timeline")
+    @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
+    public ApiResult<MoodTimeline> moodTimeline(@PathVariable Long projectId) {
+        return ApiResult.ok(moodTimelineService.timeline(projectId));
+    }
+
     @GetMapping("/overview")
     @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
     public ApiResult<ProjectOverview> overview(@PathVariable Long projectId) {
@@ -65,9 +75,14 @@ public class ReviewController {
             @RequestParam(required = false) String platform,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer counted,
-            @RequestParam(required = false) String aspect
+            @RequestParam(required = false) String aspect,
+            @RequestParam(required = false) String sentiment,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String party
     ) {
-        return ApiResult.ok(reviewQueryService.page(projectId, page, size, platform, keyword, counted, aspect));
+        return ApiResult.ok(reviewQueryService.page(
+                projectId, page, size, platform, keyword, counted, aspect, sentiment, month, party
+        ));
     }
 
     @GetMapping("/reviews/semantic")
@@ -76,8 +91,11 @@ public class ReviewController {
             @PathVariable Long projectId,
             @RequestParam String q,
             @RequestParam(required = false) String platform,
-            @RequestParam(required = false) String aspect
+            @RequestParam(required = false) String aspect,
+            @RequestParam(required = false) String sentiment,
+            @RequestParam(required = false) String month,
+            @RequestParam(required = false) String party
     ) {
-        return ApiResult.ok(semanticReviewService.search(projectId, q, platform, aspect));
+        return ApiResult.ok(semanticReviewService.search(projectId, q, platform, aspect, sentiment, month, party));
     }
 }

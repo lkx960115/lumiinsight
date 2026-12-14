@@ -70,6 +70,50 @@
     </el-card>
 
     <el-card class="block">
+      <template #header>舆情</template>
+      <p class="muted">声量、突发和原话按月排在一起。点一个月，上面换判断；点查看原评能回到当月原话。</p>
+      <div v-loading="moodLoading">
+        <template v-if="moodPoint">
+          <h3 class="brief-title">{{ moodPoint.title }}</h3>
+          <p v-if="moodPoint.quote" class="brief-quote">「{{ moodPoint.quote }}」</p>
+          <p v-else class="muted">这个月还没有可挂的差评原话。</p>
+          <p class="muted">声量 {{ moodPoint.volume }} · 负向 {{ moodPoint.neg }}{{ moodPoint.burst ? ' · 突发' : '' }}</p>
+          <el-table
+            :data="mood?.points || []"
+            class="mt"
+            highlight-current-row
+            empty-text="还没有带时间的评论。同步或导入后再看。"
+            @row-click="pickMood"
+          >
+            <el-table-column label="月份" min-width="88">
+              <template #default="{ row }">{{ row.label }}</template>
+            </el-table-column>
+            <el-table-column label="声量" width="88">
+              <template #default="{ row }">{{ row.volume }}</template>
+            </el-table-column>
+            <el-table-column label="负向" width="88">
+              <template #default="{ row }">{{ row.neg }}</template>
+            </el-table-column>
+            <el-table-column label="这一段" min-width="220">
+              <template #default="{ row }">
+                {{ row.title }}
+                <p v-if="row.burst" class="cell-note">突发</p>
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="110">
+              <template #default="{ row }">
+                <div class="row-actions">
+                  <el-button text :disabled="!(row.quotes && row.quotes.length)" @click.stop="openMood(row)">查看原评</el-button>
+                </div>
+              </template>
+            </el-table-column>
+          </el-table>
+        </template>
+        <p v-else-if="!moodLoading" class="muted">{{ mood?.message || '还没有舆情可看。请先同步评价并完成清洗并分析。' }}</p>
+      </div>
+    </el-card>
+
+    <el-card class="block">
       <template #header>口碑预警</template>
       <p class="muted">对照最近一个月和上一月。方面负向突然变多、新出现的槽点、有效评论明显变少，会出现在这里。每次对照的结论和原评会留在本项目，方便复盘。没有评论时间时无法对照。</p>
       <div v-loading="alertsLoading">
@@ -248,15 +292,28 @@
 
     <el-card class="block">
       <template #header>评论列表</template>
+      <p class="muted">时间、平台、情感、本品或竞品、方面和说法可以一次叠上，结果仍是原评。</p>
       <div class="toolbar">
-        <el-select v-model="aspect" clearable placeholder="全部方面" style="width: 140px" @change="searchReviews">
-          <el-option v-for="item in overview?.aspects || []" :key="item.name" :label="item.name" :value="item.name" />
+        <el-select v-model="month" clearable placeholder="全部月份" style="width: 140px" @change="searchReviews">
+          <el-option v-for="item in monthOptions" :key="item.value" :label="item.label" :value="item.value" />
         </el-select>
         <el-select v-model="platform" clearable placeholder="全部平台" style="width: 140px" @change="searchReviews">
           <el-option label="小红书" value="xiaohongshu" />
           <el-option label="京东" value="jd" />
           <el-option label="淘宝" value="taobao" />
           <el-option label="抖音" value="douyin" />
+        </el-select>
+        <el-select v-model="sentiment" clearable placeholder="全部情感" style="width: 120px" @change="searchReviews">
+          <el-option label="正向" value="pos" />
+          <el-option label="负向" value="neg" />
+          <el-option label="中性" value="neu" />
+        </el-select>
+        <el-select v-model="party" clearable placeholder="全部商品" style="width: 160px" @change="searchReviews">
+          <el-option label="本品" value="own" />
+          <el-option v-for="name in competitorNames" :key="name" :label="name" :value="name" />
+        </el-select>
+        <el-select v-model="aspect" clearable placeholder="全部方面" style="width: 140px" @change="searchReviews">
+          <el-option v-for="item in overview?.aspects || []" :key="item.name" :label="item.name" :value="item.name" />
         </el-select>
         <el-select v-model="searchMode" style="width: 120px" @change="searchReviews">
           <el-option label="搜原文" value="text" />
@@ -266,7 +323,7 @@
           v-model="keyword"
           clearable
           :placeholder="searchMode === 'meaning' ? '例如安装麻烦、色温偏冷' : '搜索原文'"
-          style="width: 240px"
+          style="width: 220px"
           @keyup.enter="searchReviews"
         />
         <el-button @click="searchReviews">查询</el-button>
@@ -367,7 +424,7 @@ import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import OverviewCharts from './OverviewCharts.vue'
-import { formatClock, formatDateTime, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
+import { formatClock, formatDateTime, formatMonth, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -381,6 +438,9 @@ const reviews = reactive({ records: [] as any[], total: 0 })
 const platform = ref('')
 const aspect = ref('')
 const keyword = ref('')
+const sentiment = ref('')
+const month = ref('')
+const party = ref('')
 const searchMode = ref<'text' | 'meaning'>('text')
 const reviewPage = ref(1)
 const reviewsLoading = ref(false)
@@ -397,6 +457,9 @@ const briefKey = ref('')
 const hit = ref<any>(null)
 const hitLoading = ref(false)
 const hitRival = ref('')
+const mood = ref<any>(null)
+const moodLoading = ref(false)
+const moodKey = ref('')
 const alertDrawer = ref(false)
 const alertEvidences = ref<any[]>([])
 const editVisible = ref(false)
@@ -464,14 +527,26 @@ const platformLine = computed(() => {
   if (!rows.length) return ''
   return rows.map((item: { platform: string; count: number }) => platformLabel(item.platform) + ' ' + item.count).join(' · ')
 })
+const moodPoint = computed(() => {
+  const points = mood.value?.points || []
+  return points.find((item: { key: string }) => item.key === moodKey.value) || points[0] || null
+})
+const monthOptions = computed(() => {
+  const rows = overview.value?.months || []
+  return rows
+    .filter((item: { label?: string; pos?: number; neg?: number; neu?: number }) => (item.pos || 0) + (item.neg || 0) + (item.neu || 0) > 0)
+    .map((item: { label: string }) => ({ value: item.label, label: formatMonth(item.label) }))
+})
+const hasReviewFilter = computed(() => Boolean(
+  platform.value || aspect.value || keyword.value || sentiment.value || month.value || party.value
+))
 const reviewEmptyText = computed(() => {
   if (reviewLoadError.value) return reviewLoadError.value
   if (searchMode.value === 'meaning') {
     if (!keyword.value.trim()) return '请输入要找的意思，例如安装麻烦、色温偏冷。'
     return '没有相近的原评。试试换个说法，或改回搜原文。'
   }
-  if (aspect.value) return '这个方面还没有原评。点图表换一个方面，或重置筛选。'
-  if (platform.value || keyword.value) return '没有符合条件的评论。试试重置筛选。'
+  if (hasReviewFilter.value) return '没有符合条件的评论。试试重置筛选。'
   return '还没有评论。请先同步四个平台，再点清洗并分析。'
 })
 
@@ -484,9 +559,22 @@ function resetReviews() {
   platform.value = ''
   keyword.value = ''
   aspect.value = ''
+  sentiment.value = ''
+  month.value = ''
+  party.value = ''
   searchMode.value = 'text'
   reviewLoadError.value = ''
   searchReviews()
+}
+
+function reviewQueryParams() {
+  return {
+    platform: platform.value || undefined,
+    aspect: aspect.value || undefined,
+    sentiment: sentiment.value || undefined,
+    month: month.value || undefined,
+    party: party.value || undefined,
+  }
 }
 
 function pickBrief(item: { key: string; aspect?: string }) {
@@ -543,7 +631,7 @@ async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
   if (!hitRival.value && competitorNames.value.length) hitRival.value = competitorNames.value[0]
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief(), loadHit()])
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief(), loadHit(), loadMood()])
   loadAlerts()
 }
 
@@ -601,6 +689,34 @@ function openHit(row: {
     })
   }
   alertEvidences.value = items
+  alertDrawer.value = true
+  if (row.aspect) onSelectAspect(row.aspect)
+}
+
+async function loadMood() {
+  moodLoading.value = true
+  try {
+    const { data } = await http.get(`/projects/${id}/mood-timeline`)
+    mood.value = data.data
+    const points = data.data?.points || []
+    if (points.length && !points.some((item: { key: string }) => item.key === moodKey.value)) {
+      const burst = points.find((item: { burst?: boolean }) => item.burst)
+      moodKey.value = (burst || points[0]).key
+    }
+  } catch {
+    mood.value = null
+  } finally {
+    moodLoading.value = false
+  }
+}
+
+function pickMood(row: { key: string }) {
+  moodKey.value = row.key
+}
+
+function openMood(row: { key: string; aspect?: string; quotes?: any[] }) {
+  moodKey.value = row.key
+  alertEvidences.value = row.quotes || []
   alertDrawer.value = true
   if (row.aspect) onSelectAspect(row.aspect)
 }
@@ -710,8 +826,7 @@ async function loadReviews() {
       const { data } = await http.get(`/projects/${id}/reviews/semantic`, {
         params: {
           q,
-          platform: platform.value || undefined,
-          aspect: aspect.value || undefined,
+          ...reviewQueryParams(),
         },
       })
       reviews.records = data.data.records || []
@@ -722,9 +837,9 @@ async function loadReviews() {
       params: {
         page: reviewPage.value,
         size: 10,
-        platform: platform.value || undefined,
+        counted: 1,
         keyword: keyword.value || undefined,
-        aspect: aspect.value || undefined,
+        ...reviewQueryParams(),
       },
     })
     reviews.records = data.data.records

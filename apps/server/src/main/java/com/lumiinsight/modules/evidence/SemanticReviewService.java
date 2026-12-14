@@ -6,6 +6,7 @@ import com.lumiinsight.modules.llm.LlmRuntimeService;
 import com.lumiinsight.modules.llm.LlmUsageService;
 import com.lumiinsight.modules.pipeline.WorkerClient;
 import com.lumiinsight.modules.project.ProjectService;
+import com.lumiinsight.modules.project.entity.Project;
 import com.lumiinsight.modules.review.ReviewQueryService;
 import com.lumiinsight.modules.review.dto.ReviewView;
 import org.slf4j.Logger;
@@ -46,8 +47,16 @@ public class SemanticReviewService {
         this.reviewQueryService = reviewQueryService;
     }
 
-    public Page<ReviewView> search(Long projectId, String query, String platform, String aspect) {
-        projectService.requireVisible(projectId);
+    public Page<ReviewView> search(
+            Long projectId,
+            String query,
+            String platform,
+            String aspect,
+            String sentiment,
+            String month,
+            String party
+    ) {
+        Project project = projectService.requireVisible(projectId);
         String text = query == null ? "" : query.trim();
         if (!StringUtils.hasText(text)) {
             throw BizException.of("VALIDATION_ERROR", "请输入要找的意思，例如安装麻烦、色温偏冷");
@@ -83,7 +92,7 @@ public class SemanticReviewService {
         if (vector == null) {
             throw BizException.of("EMBEDDING_FAILED", "按意思查找失败。请确认向量模型可用，并已清洗并分析。");
         }
-        List<Long> ids = qdrantClient.search(vector, projectId, 20);
+        List<Long> ids = qdrantClient.search(vector, projectId, 40);
         if (ids.isEmpty()) {
             Page<ReviewView> empty = new Page<>(1, 10, 0);
             empty.setRecords(List.of());
@@ -92,10 +101,7 @@ public class SemanticReviewService {
         List<ReviewView> views = reviewQueryService.viewsInOrder(projectId, ids);
         List<ReviewView> filtered = new ArrayList<>();
         for (ReviewView view : views) {
-            if (StringUtils.hasText(platform) && !platform.equals(view.getPlatform())) {
-                continue;
-            }
-            if (StringUtils.hasText(aspect) && !hasAspect(view, aspect)) {
+            if (!reviewQueryService.matchesFilters(view, platform, aspect, sentiment, month, party, project)) {
                 continue;
             }
             filtered.add(view);
@@ -106,13 +112,6 @@ public class SemanticReviewService {
         Page<ReviewView> out = new Page<>(1, 10, filtered.size());
         out.setRecords(filtered);
         return out;
-    }
-
-    private static boolean hasAspect(ReviewView view, String aspect) {
-        if (view.getAspects() != null) {
-            return view.getAspects().stream().anyMatch(item -> aspect.equals(item.getName()));
-        }
-        return StringUtils.hasText(view.getAspectHits()) && view.getAspectHits().contains(aspect);
     }
 
     @SuppressWarnings("unchecked")
