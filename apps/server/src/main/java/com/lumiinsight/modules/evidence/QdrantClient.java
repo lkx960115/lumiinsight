@@ -112,6 +112,66 @@ public class QdrantClient {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    public Map<Long, List<Double>> retrieveVectors(List<Long> ids) {
+        Map<Long, List<Double>> out = new HashMap<>();
+        if (ids == null || ids.isEmpty()) {
+            return out;
+        }
+        List<Long> unique = new ArrayList<>();
+        for (Long id : ids) {
+            if (id != null && !unique.contains(id)) {
+                unique.add(id);
+            }
+        }
+        for (int from = 0; from < unique.size(); from += 64) {
+            List<Long> chunk = unique.subList(from, Math.min(from + 64, unique.size()));
+            try {
+                Map<String, Object> resp = restClient.post()
+                        .uri("/collections/{name}/points", COLLECTION)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of(
+                                "ids", chunk,
+                                "with_vector", true,
+                                "with_payload", false
+                        ))
+                        .retrieve()
+                        .body(Map.class);
+                Object raw = resp == null ? null : resp.get("result");
+                if (!(raw instanceof List<?> rows)) {
+                    continue;
+                }
+                for (Object row : rows) {
+                    if (!(row instanceof Map<?, ?> point)) {
+                        continue;
+                    }
+                    Long id = asLong(point.get("id"));
+                    List<Double> vector = asVector(point.get("vector"));
+                    if (id != null && vector != null && !vector.isEmpty()) {
+                        out.put(id, vector);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("读取向量失败：{}", e.getMessage());
+            }
+        }
+        return out;
+    }
+
+    private static List<Double> asVector(Object raw) {
+        if (!(raw instanceof List<?> values) || values.isEmpty()) {
+            return null;
+        }
+        List<Double> vector = new ArrayList<>(values.size());
+        for (Object value : values) {
+            if (!(value instanceof Number number)) {
+                return null;
+            }
+            vector.add(number.doubleValue());
+        }
+        return vector;
+    }
+
     public void deleteByProject(Long projectId) {
         if (projectId == null) {
             return;

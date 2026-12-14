@@ -201,6 +201,7 @@ const PURPOSE: Record<string, { name: string; hint: string }> = {
   spam_classify: { name: '去水辅助', hint: '可选；清洗仍以规则为主' },
   ask: { name: '问原评', hint: '只根据本项目原评回答，无依据不编' },
   alert: { name: '预警说明', hint: '方面负向变多时，按原评写一句说明' },
+  attribute: { name: '差评归并', hint: '把同一方面的差评收成几类并起名；未配时用原评摘录命名' },
 }
 
 const providers = ref<any[]>([])

@@ -68,6 +68,7 @@ export function purposeLabel(code?: string | null) {
     spam_classify: '去水辅助',
     ask: '问原评',
     alert: '预警说明',
+    attribute: '差评归并',
   }
   if (!code) return ''
   return map[code] || code

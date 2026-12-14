@@ -32,7 +32,7 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">按差评条数最多的方面来排。点数字或下面一条，标题和原话跟着换，评论也会筛到这个方面。</p>
+      <p class="muted">差评会先收成几类问题；归并不了时仍按方面排。点数字或下面一条，标题和原话跟着换，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <h3 class="brief-title">{{ picked.title }}</h3>
@@ -40,10 +40,6 @@
           <p v-else class="muted">这条还没有原话。</p>
           <p class="muted">{{ briefWhen }}</p>
           <div class="overview-stats">
-            <div class="overview-stat">
-              <strong>{{ brief?.negPercent ?? 0 }}%</strong>
-              <span>负向占比</span>
-            </div>
             <button
               v-for="item in brief?.issues || []"
               :key="item.key"
@@ -406,8 +402,11 @@ const picked = computed(() => briefPicks.value.find((item) => item.key === brief
 const briefWhen = computed(() => {
   const row = brief.value
   if (!row) return ''
-  const month = row.monthLabel ? row.monthLabel + ' · ' : ''
-  return month + '声量 ' + (row.counted || 0)
+  const parts = []
+  if (row.monthLabel) parts.push(row.monthLabel)
+  parts.push('声量 ' + (row.counted || 0))
+  parts.push('负向 ' + (row.negPercent ?? 0) + '%')
+  return parts.join(' · ')
 })
 const platformLine = computed(() => {
   const rows = brief.value?.platforms || []

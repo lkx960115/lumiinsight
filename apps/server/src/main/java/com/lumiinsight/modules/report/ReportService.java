@@ -20,8 +20,10 @@ import com.lumiinsight.modules.project.mapper.ProjectMapper;
 import com.lumiinsight.modules.report.dto.ReportView;
 import com.lumiinsight.modules.report.entity.Report;
 import com.lumiinsight.modules.report.mapper.ReportMapper;
+import com.lumiinsight.modules.review.AttributionService;
 import com.lumiinsight.modules.review.BriefService;
 import com.lumiinsight.modules.review.ReviewQueryService;
+import com.lumiinsight.modules.review.dto.AspectAttribution;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.entity.Review;
@@ -62,6 +64,7 @@ public class ReportService {
     private final LlmUsageService llmUsageService;
     private final WorkerClient workerClient;
     private final BriefService briefService;
+    private final AttributionService attributionService;
 
     public ReportService(
             ReportMapper reportMapper,
@@ -77,7 +80,8 @@ public class ReportService {
             LlmRuntimeService llmRuntimeService,
             LlmUsageService llmUsageService,
             WorkerClient workerClient,
-            BriefService briefService
+            BriefService briefService,
+            AttributionService attributionService
     ) {
         this.reportMapper = reportMapper;
         this.projectMapper = projectMapper;
@@ -93,6 +97,7 @@ public class ReportService {
         this.llmUsageService = llmUsageService;
         this.workerClient = workerClient;
         this.briefService = briefService;
+        this.attributionService = attributionService;
     }
 
     public ReportView generateForProject(Long projectId) {
@@ -183,6 +188,8 @@ public class ReportService {
         ProjectOverview overview = reviewQueryService.overviewUnchecked(projectId);
         notifyProgress(progress, "正在按原评写摘要和建议（第 2 / 3 步）");
         List<ReportView.Section> sections = reportComposer.compose(project, overview, evidence, countedReviews);
+        List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
+        sections = insertAttribution(sections, attrs, evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
@@ -192,7 +199,7 @@ public class ReportService {
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
         }
-        ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId), evidence);
+        ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId, attrs), evidence);
         if (brief != null) {
             sections.add(0, brief);
         }
@@ -207,6 +214,86 @@ public class ReportService {
         row.setCreatedBy(userId);
         reportMapper.insert(row);
         return toDetail(row);
+    }
+
+    private static List<ReportView.Section> insertAttribution(
+            List<ReportView.Section> sections,
+            List<AspectAttribution> attrs,
+            List<Evidence> evidence
+    ) {
+        ReportView.Section attribution = attributionSection(attrs, evidence);
+        if (attribution == null) {
+            return sections;
+        }
+        List<ReportView.Section> out = new ArrayList<>(sections.size() + 1);
+        boolean inserted = false;
+        for (ReportView.Section section : sections) {
+            out.add(section);
+            if (!inserted && "aspects".equals(section.getCode())) {
+                out.add(attribution);
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            out.add(attribution);
+        }
+        return out;
+    }
+
+    private static ReportView.Section attributionSection(List<AspectAttribution> attrs, List<Evidence> evidence) {
+        if (attrs == null || attrs.isEmpty()) {
+            return null;
+        }
+        Map<String, Long> evidenceByReviewAspect = new LinkedHashMap<>();
+        Map<Long, Long> evidenceByReview = new LinkedHashMap<>();
+        for (Evidence row : evidence) {
+            if (row.getReviewId() == null || row.getId() == null) {
+                continue;
+            }
+            evidenceByReview.putIfAbsent(row.getReviewId(), row.getId());
+            if (StringUtils.hasText(row.getAspectName())) {
+                evidenceByReviewAspect.putIfAbsent(row.getReviewId() + ":" + row.getAspectName().trim(), row.getId());
+            }
+        }
+        List<ReportView.Claim> claims = new ArrayList<>();
+        for (AspectAttribution row : attrs) {
+            if (row == null || row.isUnavailable() || row.getClusters() == null || !StringUtils.hasText(row.getAspect())) {
+                continue;
+            }
+            for (AspectAttribution.Cluster cluster : row.getClusters()) {
+                if (cluster == null || !StringUtils.hasText(cluster.getName()) || cluster.getCount() < 2) {
+                    continue;
+                }
+                List<Long> evidenceIds = new ArrayList<>();
+                if (cluster.getReviewIds() != null) {
+                    for (Long reviewId : cluster.getReviewIds()) {
+                        Long evidenceId = evidenceByReviewAspect.get(reviewId + ":" + row.getAspect());
+                        if (evidenceId == null) {
+                            evidenceId = evidenceByReview.get(reviewId);
+                        }
+                        if (evidenceId != null && !evidenceIds.contains(evidenceId)) {
+                            evidenceIds.add(evidenceId);
+                        }
+                        if (evidenceIds.size() >= 3) {
+                            break;
+                        }
+                    }
+                }
+                if (evidenceIds.isEmpty() || !StringUtils.hasText(cluster.getQuote())) {
+                    continue;
+                }
+                String summary = StringUtils.hasText(cluster.getSummary()) ? cluster.getSummary() : "";
+                claims.add(ReportView.Claim.builder()
+                        .text(row.getAspect() + " · " + cluster.getName() + "（" + cluster.getCount() + " 条）。"
+                                + summary + "「" + cluster.getQuote() + "」")
+                        .evidenceIds(evidenceIds)
+                        .build());
+            }
+        }
+        if (claims.isEmpty()) {
+            return null;
+        }
+        return ReportView.Section.builder().code("attribution").title("差评收成几类").claims(claims).build();
     }
 
     private static ReportView.Section briefSection(ProjectBrief brief, List<Evidence> evidence) {

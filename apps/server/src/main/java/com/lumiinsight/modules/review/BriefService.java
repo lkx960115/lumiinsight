@@ -7,6 +7,7 @@ import com.lumiinsight.common.util.MaskingUtil;
 import com.lumiinsight.modules.project.ProjectService;
 import com.lumiinsight.modules.project.entity.Project;
 import com.lumiinsight.modules.project.mapper.ProjectMapper;
+import com.lumiinsight.modules.review.dto.AspectAttribution;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.entity.Review;
 import com.lumiinsight.modules.review.entity.ReviewAspect;
@@ -31,27 +32,34 @@ public class BriefService {
     private final ReviewMapper reviewMapper;
     private final ReviewAspectMapper reviewAspectMapper;
     private final ObjectMapper objectMapper;
+    private final AttributionService attributionService;
 
     public BriefService(
             ProjectService projectService,
             ProjectMapper projectMapper,
             ReviewMapper reviewMapper,
             ReviewAspectMapper reviewAspectMapper,
-            ObjectMapper objectMapper
+            ObjectMapper objectMapper,
+            AttributionService attributionService
     ) {
         this.projectService = projectService;
         this.projectMapper = projectMapper;
         this.reviewMapper = reviewMapper;
         this.reviewAspectMapper = reviewAspectMapper;
         this.objectMapper = objectMapper;
+        this.attributionService = attributionService;
     }
 
     public ProjectBrief brief(Long projectId) {
         projectService.requireVisible(projectId);
-        return briefUnchecked(projectId);
+        return briefUnchecked(projectId, null);
     }
 
     public ProjectBrief briefUnchecked(Long projectId) {
+        return briefUnchecked(projectId, null);
+    }
+
+    public ProjectBrief briefUnchecked(Long projectId, List<AspectAttribution> ready) {
         Project project = projectMapper.selectById(projectId);
         List<Review> counted = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
@@ -117,10 +125,10 @@ public class BriefService {
                 .map(Map.Entry::getKey)
                 .limit(3)
                 .toList();
-        List<ProjectBrief.Pick> issues = new ArrayList<>();
+        List<ProjectBrief.Pick> aspectIssues = new ArrayList<>();
         for (String name : ranked) {
             Review quote = aspectQuote.get(name);
-            issues.add(ProjectBrief.Pick.builder()
+            aspectIssues.add(ProjectBrief.Pick.builder()
                     .key("issue:" + name)
                     .kind("issue")
                     .name(name)
@@ -130,6 +138,11 @@ public class BriefService {
                     .aspect(name)
                     .reviewId(quote == null ? null : quote.getId())
                     .build());
+        }
+        List<AspectAttribution> attrs = ready != null ? ready : attributionService.forProject(projectId, true);
+        List<ProjectBrief.Pick> issues = clusterIssues(attrs);
+        if (issues.isEmpty()) {
+            issues = aspectIssues;
         }
         ProjectBrief.Pick top = issues.isEmpty() ? null : issues.get(0);
         List<String> competitors = competitorsOf(project);
@@ -149,6 +162,41 @@ public class BriefService {
                 .platforms(platformRows(platforms))
                 .signals(signals)
                 .build();
+    }
+
+    private static List<ProjectBrief.Pick> clusterIssues(List<AspectAttribution> attrs) {
+        if (attrs == null || attrs.isEmpty()) {
+            return List.of();
+        }
+        List<ProjectBrief.Pick> out = new ArrayList<>();
+        for (AspectAttribution row : attrs) {
+            if (row == null || row.isUnavailable() || row.getClusters() == null || !StringUtils.hasText(row.getAspect())) {
+                continue;
+            }
+            for (AspectAttribution.Cluster cluster : row.getClusters()) {
+                if (cluster == null || !StringUtils.hasText(cluster.getName()) || cluster.getCount() < 2) {
+                    continue;
+                }
+                Long reviewId = cluster.getReviewIds() == null || cluster.getReviewIds().isEmpty()
+                        ? null
+                        : cluster.getReviewIds().get(0);
+                out.add(ProjectBrief.Pick.builder()
+                        .key("cluster:" + row.getAspect() + ":" + cluster.getGroupId())
+                        .kind("cluster")
+                        .name(cluster.getName())
+                        .title("本月先改" + cluster.getName())
+                        .count(cluster.getCount())
+                        .quote(cluster.getQuote() == null ? "" : cluster.getQuote())
+                        .aspect(row.getAspect())
+                        .reviewId(reviewId)
+                        .build());
+            }
+        }
+        out.sort(Comparator.comparingLong(ProjectBrief.Pick::getCount).reversed());
+        if (out.size() <= 3) {
+            return out;
+        }
+        return out.subList(0, 3);
     }
 
     private ProjectBrief.Pick alertOf(
