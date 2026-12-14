@@ -18,6 +18,10 @@ public class ReportView {
     private String projectName;
     private String brand;
     private String mainModel;
+    private String category;
+    private String periodYm;
+    private String periodLabel;
+    private String deliveryLabel;
     private String title;
     private String status;
     private String message;

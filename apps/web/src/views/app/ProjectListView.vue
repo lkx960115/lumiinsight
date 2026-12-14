@@ -27,6 +27,9 @@
       <el-table-column label="品类" min-width="100">
         <template #default="{ row }">{{ row.category || '—' }}</template>
       </el-table-column>
+      <el-table-column label="交付档" min-width="140">
+        <template #default="{ row }">{{ deliveryLabel(row.delivery) }}</template>
+      </el-table-column>
       <el-table-column label="平台" min-width="200">
         <template #default="{ row }">{{ platformListLabel(row.platforms) }}</template>
       </el-table-column>
@@ -59,8 +62,14 @@
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="品类">
           <el-select v-model="form.aspectPackId" placeholder="选方面词典品类" style="width: 100%">
-            <el-option v-for="pack in packs" :key="pack.id" :label="pack.name" :value="pack.id" />
+            <el-option v-for="pack in allowedPacks" :key="pack.id" :label="pack.name" :value="pack.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="交付档">
+          <el-checkbox v-model="form.delivery.lighting" disabled>灯具包</el-checkbox>
+          <el-checkbox v-model="form.delivery.appliance">家电包</el-checkbox>
+          <el-checkbox v-model="form.delivery.personalCare">个护包</el-checkbox>
+          <el-checkbox v-model="form.delivery.overseas">海外档</el-checkbox>
         </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
@@ -72,16 +81,16 @@
             <el-checkbox label="jd">京东</el-checkbox>
             <el-checkbox label="taobao">淘宝</el-checkbox>
             <el-checkbox label="douyin">抖音</el-checkbox>
-            <el-checkbox label="amazon">亚马逊</el-checkbox>
-            <el-checkbox label="shopee">Shopee</el-checkbox>
+            <el-checkbox label="amazon" :disabled="!form.delivery.overseas">亚马逊</el-checkbox>
+            <el-checkbox label="shopee" :disabled="!form.delivery.overseas">Shopee</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="form.delivery.overseas" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="form.delivery.overseas" label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -91,12 +100,11 @@
 
     <el-dialog v-model="guideVisible" title="怎么走一遍" width="560px">
       <ol class="guide-steps">
-        <li>新建项目，品类选「灯具」（或家电、个护）。用样例时主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。要用数据服务真拉时，在系统管理配好服务，并填各平台商品ID。</li>
-        <li>进入项目，点「同步各平台」，等评价写入后再清洗并分析。没配齐时仍是样例。海外站原评可保留原文。</li>
+        <li>新建项目。默认灯具包；需要时勾选家电包、个护包或海外档。用样例时主型号填「演示吸顶灯」，竞品填「星辉竞品灯」。</li>
+        <li>进入项目，点「同步各平台」，等评价写入后再清洗并分析。没配齐时仍是样例。</li>
         <li>点「清洗并分析」。可以离开页面，稍后再回来看结果。</li>
-        <li>看图表、按月走势和原评。评论列表可改成「按意思找」。</li>
-        <li>侧栏「报告」打开结论，点「查看原评」核对原文。摘要和建议会带原评，配了摘要模型时更像顾问口吻。报告有「问原评」一节，竞品可按方面、按月对照。项目详情口碑预警会提示负向变多、新槽点和声量骤降；右侧可点「问原评」，只根据本项目原评回答，关掉后再打开还能看到问过的。</li>
-        <li>需要带走时，在报告页导出 PDF、PPT、表格或文稿。</li>
+        <li>看图表、按月走势和原评。选好月份后点「生成本月洞察」。</li>
+        <li>侧栏「报告」打开月度洞察，点「查看原评」核对原文。需要带走时导出 PDF、PPT、表格或文稿。</li>
       </ol>
       <p class="muted">分析服务未启动、或还没配模型 Key 时，会提示失败或按词典降级，不要当成系统坏了。</p>
       <template #footer>
@@ -108,11 +116,11 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import http from '@/api/http'
-import { formatClock, platformListLabel } from '@/utils/labels'
+import { deliveryLabel, formatClock, platformListLabel } from '@/utils/labels'
 
 const router = useRouter()
 const loading = ref(false)
@@ -131,19 +139,49 @@ const emptyChannelProducts = () => ({
   amazon: '',
   shopee: '',
 })
+const emptyDelivery = () => ({
+  lighting: true,
+  appliance: false,
+  personalCare: false,
+  overseas: false,
+})
 const form = reactive<any>({
   id: null,
   name: '',
   aspectPackId: null as number | null,
+  delivery: emptyDelivery(),
   brand: '',
   mainModel: '',
   platforms: [] as string[],
   channelProducts: emptyChannelProducts(),
 })
+const allowedPacks = computed(() => {
+  const codes = new Set<string>(['lighting'])
+  if (form.delivery.appliance) codes.add('appliance')
+  if (form.delivery.personalCare) codes.add('personal_care')
+  return packs.value.filter((row) => codes.has(row.code))
+})
 
 function defaultPackId() {
   const lighting = packs.value.find((row) => row.code === 'lighting')
   return lighting?.id || packs.value[0]?.id || null
+}
+
+function deliveryFromRow(row: any) {
+  const list = row?.delivery?.packs || ['lighting']
+  return {
+    lighting: true,
+    appliance: list.includes('appliance'),
+    personalCare: list.includes('personal_care'),
+    overseas: !!row?.delivery?.overseas,
+  }
+}
+
+function deliveryPayload() {
+  const list = ['lighting']
+  if (form.delivery.appliance) list.push('appliance')
+  if (form.delivery.personalCare) list.push('personal_care')
+  return { packs: list, overseas: !!form.delivery.overseas }
 }
 
 async function loadPacks() {
@@ -170,7 +208,11 @@ function guideThenCreate() {
 function openEdit(row?: any) {
   if (row) {
     Object.assign(form, row)
+    form.delivery = deliveryFromRow(row)
     form.aspectPackId = row.aspectPackId || defaultPackId()
+    if (!allowedPacks.value.some((pack) => pack.id === form.aspectPackId)) {
+      form.aspectPackId = allowedPacks.value[0]?.id || form.aspectPackId
+    }
     const products = row.channelProducts || {}
     form.channelProducts = {
       jd: products.jd || '',
@@ -180,6 +222,9 @@ function openEdit(row?: any) {
       amazon: products.amazon || '',
       shopee: products.shopee || '',
     }
+    if (!form.delivery.overseas) {
+      form.platforms = (form.platforms || []).filter((code: string) => code !== 'amazon' && code !== 'shopee')
+    }
     competitorsText.value = (row.competitors || []).join(',')
     keywordsText.value = (row.keywords || []).join(',')
   } else {
@@ -187,6 +232,7 @@ function openEdit(row?: any) {
       id: null,
       name: '',
       aspectPackId: defaultPackId(),
+      delivery: emptyDelivery(),
       brand: '',
       mainModel: '',
       platforms: [],
@@ -206,6 +252,7 @@ async function save() {
   const payload = {
     name: form.name,
     aspectPackId: form.aspectPackId,
+    delivery: deliveryPayload(),
     brand: form.brand,
     mainModel: form.mainModel,
     competitors: split(competitorsText.value),
@@ -216,8 +263,8 @@ async function save() {
       taobao: form.channelProducts?.taobao || '',
       douyin: form.channelProducts?.douyin || '',
       xiaohongshu: form.channelProducts?.xiaohongshu || '',
-      amazon: form.channelProducts?.amazon || '',
-      shopee: form.channelProducts?.shopee || '',
+      amazon: form.delivery.overseas ? (form.channelProducts?.amazon || '') : '',
+      shopee: form.delivery.overseas ? (form.channelProducts?.shopee || '') : '',
     },
   }
   if (form.id) await http.put(`/projects/${form.id}`, payload)

@@ -13,6 +13,8 @@ public class Report {
     @TableId(type = IdType.AUTO)
     private Long id;
     private Long projectId;
+    /** 洞察月份 YYYY-MM；空表示历史全量报告 */
+    private String periodYm;
     private String title;
     private String status;
     private String bodyJson;

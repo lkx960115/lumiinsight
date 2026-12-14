@@ -54,6 +54,20 @@ export function formatMonth(value?: string | null) {
   return `${matched[1]}年${Number(matched[2])}月`
 }
 
+export function deliveryPackLabel(code?: string | null) {
+  if (code === 'appliance') return '家电包'
+  if (code === 'personal_care') return '个护包'
+  if (code === 'lighting') return '灯具包'
+  return code || '—'
+}
+
+export function deliveryLabel(delivery?: { packs?: string[]; overseas?: boolean } | null) {
+  const packs = delivery?.packs?.length ? delivery.packs : ['lighting']
+  const parts = packs.map((code) => deliveryPackLabel(code))
+  if (delivery?.overseas) parts.push('海外档')
+  return parts.join('、') || '灯具包'
+}
+
 export function formatDateTime(value?: string | null) {
   if (!value) return '—'
   const raw = String(value).replace('T', ' ').slice(0, 19)

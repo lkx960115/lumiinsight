@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>{{ report.title }}</h2>
-        <p class="muted">{{ report.brand }} {{ report.mainModel }} · 每条结论都绑定了原评。竞品可并排看声量、方面和按月走势；点「查看原评」核原文。</p>
+        <p class="muted">{{ report.brand }} {{ report.mainModel }} · {{ report.periodLabel || '—' }} · {{ report.deliveryLabel || '灯具包' }} · 每条结论都绑定了原评。点「查看原评」核原文。</p>
       </div>
       <div class="page-actions">
         <el-button type="primary" @click="exportVisible = true">导出</el-button>

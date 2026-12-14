@@ -12,6 +12,7 @@ import com.lumiinsight.modules.importdata.ReviewImportRow;
 import com.lumiinsight.modules.importdata.entity.ImportJob;
 import com.lumiinsight.modules.importdata.mapper.ImportJobMapper;
 import com.lumiinsight.modules.project.ProjectService;
+import com.lumiinsight.modules.project.dto.ProjectDelivery;
 import com.lumiinsight.modules.project.entity.Project;
 import com.lumiinsight.modules.review.entity.Review;
 import com.lumiinsight.modules.review.mapper.ReviewMapper;
@@ -89,8 +90,12 @@ public class ChannelSyncService {
             }
         }
         ImportJob running = latestRunning(projectId);
+        ProjectDelivery delivery = deliveryOf(project);
         List<ChannelShopView> out = new ArrayList<>();
         for (String platform : PLATFORMS) {
+            if (isOverseas(platform) && !delivery.isOverseas()) {
+                continue;
+            }
             long volume = volumes.getOrDefault(platform, 0L);
             String status = volume > 0 ? "READY" : "PENDING";
             if (running != null && "SYNC".equals(running.getType()) && runningPlatforms(running).contains(platform)) {
@@ -118,9 +123,26 @@ public class ChannelSyncService {
         if (latestRunning(projectId) != null) {
             throw BizException.of("JOB_RUNNING", "正在同步，请稍后再试");
         }
-        List<String> platforms = StringUtils.hasText(platform)
-                ? List.of(PlatformNormalizer.normalize(platform))
-                : new ArrayList<>(PLATFORMS);
+        ProjectDelivery delivery = deliveryOf(project);
+        List<String> platforms;
+        if (StringUtils.hasText(platform)) {
+            String code = PlatformNormalizer.normalize(platform);
+            if (isOverseas(code) && !delivery.isOverseas()) {
+                throw BizException.of("BAD_REQUEST", "当前项目未开通海外档，不能同步亚马逊或 Shopee");
+            }
+            platforms = List.of(code);
+        } else {
+            platforms = new ArrayList<>();
+            for (String code : PLATFORMS) {
+                if (isOverseas(code) && !delivery.isOverseas()) {
+                    continue;
+                }
+                platforms.add(code);
+            }
+        }
+        if (platforms.isEmpty()) {
+            throw BizException.of("BAD_REQUEST", "没有可同步的平台");
+        }
         boolean live = useLive(project, platforms);
         String filename = filenameOf(platforms);
         String objectKey = "imports/" + projectId + "/sync-" + System.currentTimeMillis() + (live ? ".live" : ".csv");
@@ -326,6 +348,22 @@ public class ChannelSyncService {
             job.setStatus("FAILED");
             job.setMessage("同步没有完成，请稍后重试");
             importJobMapper.updateById(job);
+        }
+    }
+
+    private static boolean isOverseas(String platform) {
+        return "amazon".equals(platform) || "shopee".equals(platform);
+    }
+
+    private ProjectDelivery deliveryOf(Project project) {
+        if (project == null || !StringUtils.hasText(project.getDeliveryJson())) {
+            return ProjectDelivery.defaults();
+        }
+        try {
+            ProjectDelivery raw = objectMapper.readValue(project.getDeliveryJson(), ProjectDelivery.class);
+            return raw == null ? ProjectDelivery.defaults() : raw.normalized();
+        } catch (Exception e) {
+            return ProjectDelivery.defaults();
         }
     }
 

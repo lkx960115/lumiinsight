@@ -3,12 +3,22 @@
     <div class="page-head">
       <div>
         <h2>{{ project.name }}</h2>
-        <p class="muted">{{ project.brand }} {{ project.mainModel }} · 评论 {{ project.reviewCount }} 条{{ competitorNote }}</p>
+        <p class="muted">{{ project.brand }} {{ project.mainModel }} · {{ deliveryLabel(project.delivery) }} · 评论 {{ project.reviewCount }} 条{{ competitorNote }}</p>
       </div>
       <div class="page-actions">
         <el-button text @click="load">刷新</el-button>
-        <el-button v-if="latestReport" text @click="router.push(`/app/reports/${latestReport.id}`)">打开报告</el-button>
-        <el-button v-permission="'report:generate'" :disabled="busy" @click="generateReport">生成报告</el-button>
+        <el-select
+          v-model="reportMonth"
+          clearable
+          placeholder="洞察月份"
+          style="width: 140px"
+          :disabled="busy"
+          @change="onReportMonthChange"
+        >
+          <el-option v-for="m in reportMonths" :key="m" :label="formatMonth(m)" :value="m" />
+        </el-select>
+        <el-button v-permission="'report:generate'" :disabled="busy" @click="generateReport">生成本月洞察</el-button>
+        <el-button text :disabled="!reportMonth" @click="openInsight">打开洞察</el-button>
         <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerClean">仅清洗</el-button>
         <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerAnalyze">仅分析</el-button>
         <el-button v-permission="'pipeline:execute'" type="primary" :disabled="busy" @click="triggerRun">清洗并分析</el-button>
@@ -399,8 +409,19 @@
         <el-form-item label="名称"><el-input v-model="form.name" /></el-form-item>
         <el-form-item label="品类">
           <el-select v-model="form.aspectPackId" placeholder="选方面词典品类" style="width: 100%">
-            <el-option v-for="pack in packs" :key="pack.id" :label="pack.name" :value="pack.id" />
+            <el-option
+              v-for="pack in allowedPacks"
+              :key="pack.id"
+              :label="pack.name"
+              :value="pack.id"
+            />
           </el-select>
+        </el-form-item>
+        <el-form-item label="交付档">
+          <el-checkbox v-model="form.delivery.lighting" disabled>灯具包</el-checkbox>
+          <el-checkbox v-model="form.delivery.appliance">家电包</el-checkbox>
+          <el-checkbox v-model="form.delivery.personalCare">个护包</el-checkbox>
+          <el-checkbox v-model="form.delivery.overseas">海外档</el-checkbox>
         </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
@@ -412,16 +433,16 @@
             <el-checkbox label="jd">京东</el-checkbox>
             <el-checkbox label="taobao">淘宝</el-checkbox>
             <el-checkbox label="douyin">抖音</el-checkbox>
-            <el-checkbox label="amazon">亚马逊</el-checkbox>
-            <el-checkbox label="shopee">Shopee</el-checkbox>
+            <el-checkbox label="amazon" :disabled="!form.delivery.overseas">亚马逊</el-checkbox>
+            <el-checkbox label="shopee" :disabled="!form.delivery.overseas">Shopee</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="form.delivery.overseas" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="form.delivery.overseas" label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -438,7 +459,7 @@ import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import OverviewCharts from './OverviewCharts.vue'
-import { formatClock, formatDateTime, formatMonth, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
+import { deliveryLabel, formatClock, formatDateTime, formatMonth, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const route = useRoute()
 const router = useRouter()
@@ -480,9 +501,17 @@ const editVisible = ref(false)
 const competitorsText = ref('')
 const keywordsText = ref('')
 const packs = ref<any[]>([])
+const reportMonths = ref<string[]>([])
+const reportMonth = ref('')
 const form = reactive({
   name: '',
   aspectPackId: null as number | null,
+  delivery: {
+    lighting: true,
+    appliance: false,
+    personalCare: false,
+    overseas: false,
+  },
   brand: '',
   mainModel: '',
   platforms: [] as string[],
@@ -494,6 +523,12 @@ const form = reactive({
     amazon: '',
     shopee: '',
   },
+})
+const allowedPacks = computed(() => {
+  const codes = new Set<string>(['lighting'])
+  if (form.delivery.appliance) codes.add('appliance')
+  if (form.delivery.personalCare) codes.add('personal_care')
+  return packs.value.filter((row) => codes.has(row.code))
 })
 let pollTimer: ReturnType<typeof setInterval> | null = null
 const competitorNames = computed(() => {
@@ -639,14 +674,51 @@ async function loadPacks() {
   packs.value = data.data || []
 }
 
+async function loadReportMonths() {
+  try {
+    const { data } = await http.get(`/projects/${id}/report-months`)
+    reportMonths.value = data.data || []
+    if (!reportMonth.value && reportMonths.value.length) {
+      reportMonth.value = reportMonths.value[0]
+    }
+    await loadLatestReport()
+  } catch {
+    reportMonths.value = []
+  }
+}
+
+function deliveryFromRow(row: any) {
+  const packs = row?.delivery?.packs || ['lighting']
+  return {
+    lighting: true,
+    appliance: packs.includes('appliance'),
+    personalCare: packs.includes('personal_care'),
+    overseas: !!row?.delivery?.overseas,
+  }
+}
+
+function deliveryPayload() {
+  const packs = ['lighting']
+  if (form.delivery.appliance) packs.push('appliance')
+  if (form.delivery.personalCare) packs.push('personal_care')
+  return { packs, overseas: !!form.delivery.overseas }
+}
+
 function openEdit() {
   const row = project.value
   if (!row) return
   form.name = row.name || ''
+  form.delivery = deliveryFromRow(row)
   form.aspectPackId = row.aspectPackId || defaultPackId()
+  if (!allowedPacks.value.some((pack) => pack.id === form.aspectPackId)) {
+    form.aspectPackId = allowedPacks.value[0]?.id || form.aspectPackId
+  }
   form.brand = row.brand || ''
   form.mainModel = row.mainModel || ''
   form.platforms = [...(row.platforms || [])]
+  if (!form.delivery.overseas) {
+    form.platforms = form.platforms.filter((code) => code !== 'amazon' && code !== 'shopee')
+  }
   const products = row.channelProducts || {}
   form.channelProducts.jd = products.jd || ''
   form.channelProducts.taobao = products.taobao || ''
@@ -663,6 +735,7 @@ async function saveProject() {
   await http.put(`/projects/${id}`, {
     name: form.name,
     aspectPackId: form.aspectPackId,
+    delivery: deliveryPayload(),
     brand: form.brand,
     mainModel: form.mainModel,
     competitors: splitNames(competitorsText.value),
@@ -673,8 +746,8 @@ async function saveProject() {
       taobao: form.channelProducts.taobao,
       douyin: form.channelProducts.douyin,
       xiaohongshu: form.channelProducts.xiaohongshu,
-      amazon: form.channelProducts.amazon,
-      shopee: form.channelProducts.shopee,
+      amazon: form.delivery.overseas ? form.channelProducts.amazon : '',
+      shopee: form.delivery.overseas ? form.channelProducts.shopee : '',
     },
   })
   ElMessage.success('已保存')
@@ -800,7 +873,7 @@ async function loadHit() {
 async function loadBrief() {
   briefLoading.value = true
   try {
-    const { data } = await http.get(`/projects/${id}/brief`)
+    const { data } = await http.get(`/projects/${id}/brief`, { timeout: 15000, silent: true } as any)
     brief.value = data.data
     const first = data.data?.issues?.[0]
     if (first && !briefPicksHas(briefKey.value, data.data)) briefKey.value = first.key
@@ -827,10 +900,37 @@ async function loadOverview() {
 
 async function loadLatestReport() {
   try {
-    const { data } = await http.get(`/projects/${id}/reports/latest`)
+    const { data } = await http.get(`/projects/${id}/reports/latest`, {
+      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+    })
     latestReport.value = data.data
   } catch {
     latestReport.value = null
+  }
+}
+
+async function onReportMonthChange() {
+  await loadLatestReport()
+}
+
+async function openInsight() {
+  if (!reportMonth.value) {
+    ElMessage.warning('请先选择洞察月份')
+    return
+  }
+  try {
+    const { data } = await http.get(`/projects/${id}/reports/latest`, {
+      params: { month: reportMonth.value },
+    })
+    const row = data.data
+    if (!row?.id) {
+      ElMessage.warning(formatMonth(reportMonth.value) + ' 还没有洞察，请先点「生成本月洞察」')
+      return
+    }
+    latestReport.value = row
+    router.push(`/app/reports/${row.id}`)
+  } catch {
+    ElMessage.warning('打开失败，请稍后重试')
   }
 }
 
@@ -943,8 +1043,11 @@ async function generateReport() {
   if (busy.value) return
   reportBusy.value = true
   try {
-    const { data } = await http.post(`/projects/${id}/reports`)
-    ElMessage.success('已生成报告')
+    const { data } = await http.post(`/projects/${id}/reports`, null, {
+      params: reportMonth.value ? { month: reportMonth.value } : undefined,
+    })
+    ElMessage.success('已生成本月洞察')
+    await loadReportMonths()
     router.push(`/app/reports/${data.data.id}`)
   } finally {
     reportBusy.value = false
@@ -1107,6 +1210,7 @@ async function downloadErrors(jobId: number) {
 onMounted(async () => {
   await loadPacks()
   await load()
+  await loadReportMonths()
   if (runningJob.value) {
     watchingJobId.value = Number(runningJob.value.id) || null
     startPoll()

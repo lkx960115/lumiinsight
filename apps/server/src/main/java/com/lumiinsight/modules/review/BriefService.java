@@ -52,7 +52,8 @@ public class BriefService {
 
     public ProjectBrief brief(Long projectId) {
         projectService.requireVisible(projectId);
-        return briefUnchecked(projectId, null);
+        // 打开项目页要快：不在这里等差评归并（Worker/向量/模型）。归并留给报告生成；页上先按方面排。
+        return briefUnchecked(projectId, List.of());
     }
 
     public ProjectBrief briefUnchecked(Long projectId) {

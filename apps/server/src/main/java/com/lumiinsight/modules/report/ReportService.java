@@ -15,6 +15,7 @@ import com.lumiinsight.modules.llm.LlmRuntimeService;
 import com.lumiinsight.modules.llm.LlmUsageService;
 import com.lumiinsight.modules.pipeline.WorkerClient;
 import com.lumiinsight.modules.project.ProjectService;
+import com.lumiinsight.modules.project.dto.ProjectDelivery;
 import com.lumiinsight.modules.project.entity.Project;
 import com.lumiinsight.modules.project.mapper.ProjectMapper;
 import com.lumiinsight.modules.report.dto.ReportView;
@@ -31,13 +32,18 @@ import com.lumiinsight.modules.review.dto.MoodTimeline;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.entity.Review;
+import com.lumiinsight.modules.review.entity.ReviewAspect;
+import com.lumiinsight.modules.review.mapper.ReviewAspectMapper;
 import com.lumiinsight.modules.review.mapper.ReviewMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -45,6 +51,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -60,6 +67,7 @@ public class ReportService {
     private final EvidenceService evidenceService;
     private final ReviewQueryService reviewQueryService;
     private final ReviewMapper reviewMapper;
+    private final ReviewAspectMapper reviewAspectMapper;
     private final ReportComposer reportComposer;
     private final ReportExporter reportExporter;
     private final ObjectMapper objectMapper;
@@ -79,6 +87,7 @@ public class ReportService {
             EvidenceService evidenceService,
             ReviewQueryService reviewQueryService,
             ReviewMapper reviewMapper,
+            ReviewAspectMapper reviewAspectMapper,
             ReportComposer reportComposer,
             ReportExporter reportExporter,
             ObjectMapper objectMapper,
@@ -97,6 +106,7 @@ public class ReportService {
         this.evidenceService = evidenceService;
         this.reviewQueryService = reviewQueryService;
         this.reviewMapper = reviewMapper;
+        this.reviewAspectMapper = reviewAspectMapper;
         this.reportComposer = reportComposer;
         this.reportExporter = reportExporter;
         this.objectMapper = objectMapper;
@@ -111,11 +121,20 @@ public class ReportService {
     }
 
     public ReportView generateForProject(Long projectId) {
+        return generateForProject(projectId, null);
+    }
+
+    public ReportView generateForProject(Long projectId, String month) {
         projectService.requireVisible(projectId);
         Long userId = SecurityUtils.requireUser().getUserId();
-        ReportView view = persist(projectId, userId, null);
+        ReportView view = persist(projectId, userId, null, month);
         auditService.record("report.generate", "report", view.getTitle());
         return view;
+    }
+
+    public List<String> availableMonths(Long projectId) {
+        projectService.requireVisible(projectId);
+        return timedMonths(projectId).stream().map(YearMonth::toString).toList();
     }
 
     public String generateAfterAnalyze(Long projectId, Long userId) {
@@ -124,12 +143,12 @@ public class ReportService {
 
     public String generateAfterAnalyze(Long projectId, Long userId, Consumer<String> progress) {
         try {
-            persist(projectId, userId == null ? 0L : userId, progress);
-            return "已生成报告";
+            persist(projectId, userId == null ? 0L : userId, progress, null);
+            return "已生成月度洞察";
         } catch (BizException e) {
             return e.getMessage();
         } catch (Exception e) {
-            return "报告未生成，请稍后在项目里重试";
+            return "月度洞察未生成，请稍后在项目里重试";
         }
     }
 
@@ -150,14 +169,26 @@ public class ReportService {
     }
 
     public ReportView latest(Long projectId) {
+        return latest(projectId, null);
+    }
+
+    public ReportView latest(Long projectId, String month) {
         projectService.requireVisible(projectId);
-        Report row = reportMapper.selectOne(
-                new LambdaQueryWrapper<Report>()
-                        .eq(Report::getProjectId, projectId)
-                        .eq(Report::getStatus, "READY")
-                        .orderByDesc(Report::getId)
-                        .last("LIMIT 1")
-        );
+        LambdaQueryWrapper<Report> q = new LambdaQueryWrapper<Report>()
+                .eq(Report::getProjectId, projectId)
+                .eq(Report::getStatus, "READY")
+                .orderByDesc(Report::getId)
+                .last("LIMIT 1");
+        if (StringUtils.hasText(month)) {
+            YearMonth ym;
+            try {
+                ym = YearMonth.parse(month.trim());
+            } catch (Exception e) {
+                throw BizException.of("BAD_REQUEST", "月份格式不对，请用 2026-03");
+            }
+            q.eq(Report::getPeriodYm, ym.toString());
+        }
+        Report row = reportMapper.selectOne(q);
         if (row == null) {
             return null;
         }
@@ -180,22 +211,33 @@ public class ReportService {
         return file;
     }
 
-    private ReportView persist(Long projectId, Long userId, Consumer<String> progress) {
-        notifyProgress(progress, "正在生成报告（第 1 / 3 步）");
+    private ReportView persist(Long projectId, Long userId, Consumer<String> progress, String monthRaw) {
+        notifyProgress(progress, "正在生成月度洞察（第 1 / 3 步）");
         Project project = projectMapper.selectById(projectId);
         if (project == null) {
             throw BizException.of("NOT_FOUND", "项目不存在");
         }
-        List<Evidence> evidence = evidenceService.listByProject(projectId);
-        if (evidence.isEmpty()) {
-            throw BizException.of("NO_EVIDENCE", "还没有证据。请先清洗并分析，再生成报告。");
-        }
+        YearMonth period = resolvePeriod(projectId, monthRaw);
         List<Review> countedReviews = reviewMapper.selectList(
                 new LambdaQueryWrapper<Review>()
                         .eq(Review::getProjectId, projectId)
                         .eq(Review::getCounted, 1)
         );
-        ProjectOverview overview = reviewQueryService.overviewUnchecked(projectId);
+        countedReviews = countedReviews.stream()
+                .filter(row -> period.equals(monthOf(row)))
+                .toList();
+        if (countedReviews.isEmpty()) {
+            throw BizException.of("NO_EVIDENCE", period.getYear() + "年" + period.getMonthValue()
+                    + " 月还没有有效评论。请先同步并清洗分析，或换一个月。");
+        }
+        Set<Long> reviewIds = countedReviews.stream().map(Review::getId).filter(Objects::nonNull).collect(Collectors.toSet());
+        List<Evidence> evidence = evidenceService.listByProject(projectId).stream()
+                .filter(row -> row.getReviewId() != null && reviewIds.contains(row.getReviewId()))
+                .toList();
+        if (evidence.isEmpty()) {
+            throw BizException.of("NO_EVIDENCE", "这个月还没有证据。请先清洗并分析，再生成本月洞察。");
+        }
+        ProjectOverview overview = overviewOfMonth(projectId, countedReviews);
         notifyProgress(progress, "正在按原评写摘要和建议（第 2 / 3 步）");
         List<ReportView.Section> sections = reportComposer.compose(project, overview, evidence, countedReviews);
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true);
@@ -204,28 +246,214 @@ public class ReportService {
         sections = insertMood(sections, moodTimelineService.timelineUnchecked(projectId), evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {
-            throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
+            throw BizException.of("NO_EVIDENCE", "这个月结论没有可用原评，不能生成洞察。");
         }
         sections = polishWithModel(projectId, sections, evidence);
         sections = keepOnlyProven(sections, evidence);
         if (sections.isEmpty()) {
-            throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
+            throw BizException.of("NO_EVIDENCE", "这个月结论没有可用原评，不能生成洞察。");
         }
         ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId, attrs), evidence);
         if (brief != null) {
             sections.add(0, brief);
         }
-        notifyProgress(progress, "正在生成报告（第 3 / 3 步）");
-        Report row = new Report();
-        row.setProjectId(projectId);
-        row.setTitle(project.getName() + " 口碑报告");
+        notifyProgress(progress, "正在生成月度洞察（第 3 / 3 步）");
+        String periodYm = period.toString();
+        Report row = reportMapper.selectOne(new LambdaQueryWrapper<Report>()
+                .eq(Report::getProjectId, projectId)
+                .eq(Report::getPeriodYm, periodYm)
+                .orderByDesc(Report::getId)
+                .last("LIMIT 1"));
+        if (row == null) {
+            row = new Report();
+            row.setProjectId(projectId);
+            row.setPeriodYm(periodYm);
+            row.setCreatedBy(userId);
+        }
+        row.setTitle(monthlyTitle(project, period));
         row.setStatus("READY");
         row.setBodyJson(writeJson(sections));
         row.setSnapshotJson(writeJson(reportComposer.snapshotOf(overview)));
-        row.setMessage("结论均已绑定原评");
-        row.setCreatedBy(userId);
-        reportMapper.insert(row);
+        row.setMessage(period.getMonthValue() + " 月洞察，结论均已绑定原评");
+        if (row.getId() == null) {
+            reportMapper.insert(row);
+        } else {
+            reportMapper.updateById(row);
+        }
         return toDetail(row);
+    }
+
+    private YearMonth resolvePeriod(Long projectId, String monthRaw) {
+        if (StringUtils.hasText(monthRaw)) {
+            try {
+                return YearMonth.parse(monthRaw.trim());
+            } catch (Exception e) {
+                throw BizException.of("BAD_REQUEST", "月份格式不对，请用 2026-03");
+            }
+        }
+        List<YearMonth> months = timedMonths(projectId);
+        if (months.isEmpty()) {
+            throw BizException.of("NO_MONTH", "还没有带时间的评论，无法生成月度洞察。请先同步或导入。");
+        }
+        return months.get(0);
+    }
+
+    private List<YearMonth> timedMonths(Long projectId) {
+        List<Review> counted = reviewMapper.selectList(
+                new LambdaQueryWrapper<Review>()
+                        .eq(Review::getProjectId, projectId)
+                        .eq(Review::getCounted, 1)
+                        .isNotNull(Review::getReviewTime)
+        );
+        return counted.stream()
+                .map(ReportService::monthOf)
+                .filter(Objects::nonNull)
+                .distinct()
+                .sorted(Comparator.reverseOrder())
+                .toList();
+    }
+
+    private static YearMonth monthOf(Review review) {
+        if (review == null || review.getReviewTime() == null) {
+            return null;
+        }
+        return YearMonth.from(review.getReviewTime());
+    }
+
+    private static String monthlyTitle(Project project, YearMonth period) {
+        String brand = StringUtils.hasText(project.getBrand()) ? project.getBrand().trim() : "";
+        String model = StringUtils.hasText(project.getMainModel()) ? project.getMainModel().trim() : "";
+        String head = StringUtils.hasText(brand) ? brand : (StringUtils.hasText(project.getName()) ? project.getName().trim() : "品牌");
+        if (StringUtils.hasText(model) && !head.contains(model)) {
+            head = head + " " + model;
+        }
+        return head + " " + period.getYear() + "年" + period.getMonthValue() + "月 月度洞察";
+    }
+
+    private ProjectOverview overviewOfMonth(Long projectId, List<Review> counted) {
+        long imported = reviewMapper.selectCount(new LambdaQueryWrapper<Review>().eq(Review::getProjectId, projectId));
+        long pos = 0;
+        long neg = 0;
+        long neu = 0;
+        long analyzed = 0;
+        Set<Long> countedIds = new HashSet<>();
+        for (Review review : counted) {
+            countedIds.add(review.getId());
+            if (!StringUtils.hasText(review.getSentiment())) {
+                continue;
+            }
+            analyzed++;
+            if ("pos".equals(review.getSentiment())) {
+                pos++;
+            } else if ("neg".equals(review.getSentiment())) {
+                neg++;
+            } else {
+                neu++;
+            }
+        }
+        Map<String, long[]> grouped = new HashMap<>();
+        if (!countedIds.isEmpty()) {
+            List<ReviewAspect> rows = reviewAspectMapper.selectList(
+                    new LambdaQueryWrapper<ReviewAspect>().eq(ReviewAspect::getProjectId, projectId)
+            );
+            for (ReviewAspect row : rows) {
+                if (row.getReviewId() == null || !countedIds.contains(row.getReviewId()) || !StringUtils.hasText(row.getAspectName())) {
+                    continue;
+                }
+                long[] counts = grouped.computeIfAbsent(row.getAspectName(), key -> new long[3]);
+                if ("pos".equals(row.getSentiment())) {
+                    counts[0]++;
+                } else if ("neg".equals(row.getSentiment())) {
+                    counts[1]++;
+                } else {
+                    counts[2]++;
+                }
+            }
+        }
+        List<ProjectOverview.AspectItem> aspects = new ArrayList<>();
+        for (Map.Entry<String, long[]> entry : grouped.entrySet()) {
+            long[] counts = entry.getValue();
+            aspects.add(ProjectOverview.AspectItem.builder()
+                    .name(entry.getKey())
+                    .pos(counts[0])
+                    .neg(counts[1])
+                    .neu(counts[2])
+                    .total(counts[0] + counts[1] + counts[2])
+                    .build());
+        }
+        aspects.sort(Comparator.comparingLong(ProjectOverview.AspectItem::getTotal).reversed());
+        Map<String, long[]> byMonth = new TreeMap<>();
+        for (Review review : counted) {
+            if (review.getReviewTime() == null || !StringUtils.hasText(review.getSentiment())) {
+                continue;
+            }
+            String key = YearMonth.from(review.getReviewTime()).toString();
+            long[] bucket = byMonth.computeIfAbsent(key, ignored -> new long[3]);
+            if ("pos".equals(review.getSentiment())) {
+                bucket[0]++;
+            } else if ("neg".equals(review.getSentiment())) {
+                bucket[1]++;
+            } else {
+                bucket[2]++;
+            }
+        }
+        List<ProjectOverview.MonthItem> months = new ArrayList<>();
+        for (Map.Entry<String, long[]> entry : byMonth.entrySet()) {
+            long[] bucket = entry.getValue();
+            months.add(ProjectOverview.MonthItem.builder()
+                    .label(entry.getKey())
+                    .pos(bucket[0])
+                    .neg(bucket[1])
+                    .neu(bucket[2])
+                    .build());
+        }
+        return ProjectOverview.builder()
+                .imported(imported)
+                .counted(counted.size())
+                .analyzed(analyzed)
+                .pos(pos)
+                .neg(neg)
+                .neu(neu)
+                .aspects(aspects)
+                .months(months)
+                .build();
+    }
+
+    private static String deliveryLabelOf(Project project, ObjectMapper objectMapper) {
+        ProjectDelivery delivery = ProjectDelivery.defaults();
+        if (project != null && StringUtils.hasText(project.getDeliveryJson())) {
+            try {
+                ProjectDelivery raw = objectMapper.readValue(project.getDeliveryJson(), ProjectDelivery.class);
+                if (raw != null) {
+                    delivery = raw.normalized();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        List<String> labels = new ArrayList<>();
+        for (String pack : delivery.getPacks()) {
+            labels.add(switch (pack) {
+                case "appliance" -> "家电包";
+                case "personal_care" -> "个护包";
+                default -> "灯具包";
+            });
+        }
+        if (delivery.isOverseas()) {
+            labels.add("海外档");
+        }
+        return String.join("、", labels);
+    }
+
+    private static String periodLabelOf(String periodYm) {
+        if (!StringUtils.hasText(periodYm)) {
+            return "—";
+        }
+        try {
+            YearMonth ym = YearMonth.parse(periodYm.trim());
+            return ym.getYear() + "年" + ym.getMonthValue() + "月";
+        } catch (Exception e) {
+            return periodYm;
+        }
     }
 
     private static List<ReportView.Section> insertAttribution(
@@ -695,6 +923,10 @@ public class ReportService {
                 .projectName(project == null ? "—" : project.getName())
                 .brand(project == null ? null : project.getBrand())
                 .mainModel(project == null ? null : project.getMainModel())
+                .category(project == null ? null : project.getCategory())
+                .periodYm(row.getPeriodYm())
+                .periodLabel(periodLabelOf(row.getPeriodYm()))
+                .deliveryLabel(deliveryLabelOf(project, objectMapper))
                 .title(row.getTitle())
                 .status(row.getStatus())
                 .message(row.getMessage())
@@ -713,6 +945,10 @@ public class ReportService {
                 .projectName(project == null ? "—" : project.getName())
                 .brand(project == null ? null : project.getBrand())
                 .mainModel(project == null ? null : project.getMainModel())
+                .category(project == null ? null : project.getCategory())
+                .periodYm(row.getPeriodYm())
+                .periodLabel(periodLabelOf(row.getPeriodYm()))
+                .deliveryLabel(deliveryLabelOf(project, objectMapper))
                 .title(row.getTitle())
                 .status(row.getStatus())
                 .message(row.getMessage())

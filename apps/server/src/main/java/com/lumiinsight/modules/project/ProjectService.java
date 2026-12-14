@@ -15,6 +15,7 @@ import com.lumiinsight.modules.ask.mapper.AskHistoryMapper;
 import com.lumiinsight.modules.audit.AuditService;
 import com.lumiinsight.modules.dict.AspectDictPackService;
 import com.lumiinsight.modules.dict.entity.AspectDictPack;
+import com.lumiinsight.modules.project.dto.ProjectDelivery;
 import com.lumiinsight.modules.evidence.QdrantClient;
 import com.lumiinsight.modules.evidence.entity.Evidence;
 import com.lumiinsight.modules.evidence.mapper.EvidenceMapper;
@@ -255,15 +256,29 @@ public class ProjectService {
 
     private void apply(Project project, ProjectSaveRequest req) {
         project.setName(req.getName().trim());
+        ProjectDelivery delivery = (req.getDelivery() == null ? ProjectDelivery.defaults() : req.getDelivery()).normalized();
         AspectDictPack pack = aspectDictPackService.requireEnabled(req.getAspectPackId());
+        if (!delivery.allowsPackCode(pack.getCode())) {
+            throw BizException.of("BAD_REQUEST", "当前交付档未开通「" + pack.getName() + "」品类包");
+        }
         project.setAspectPackId(pack.getId());
         project.setCategory(pack.getName());
+        project.setDeliveryJson(writeDelivery(delivery));
         project.setBrand(req.getBrand());
         project.setMainModel(req.getMainModel());
         project.setCompetitors(writeJson(req.getCompetitors()));
         project.setKeywords(writeJson(req.getKeywords()));
-        project.setPlatforms(writeJson(req.getPlatforms()));
-        project.setChannelProducts(writeMap(req.getChannelProducts()));
+        List<String> platforms = req.getPlatforms() == null ? List.of() : new ArrayList<>(req.getPlatforms());
+        Map<String, String> products = req.getChannelProducts() == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(req.getChannelProducts());
+        if (!delivery.isOverseas()) {
+            platforms.removeIf(code -> "amazon".equalsIgnoreCase(code) || "shopee".equalsIgnoreCase(code));
+            products.remove("amazon");
+            products.remove("shopee");
+        }
+        project.setPlatforms(writeJson(platforms));
+        project.setChannelProducts(writeMap(products));
         project.setTimeStart(req.getTimeStart());
         project.setTimeEnd(req.getTimeEnd());
     }
@@ -281,6 +296,7 @@ public class ProjectService {
                 .name(p.getName())
                 .category(p.getCategory())
                 .aspectPackId(packId)
+                .delivery(readDelivery(p.getDeliveryJson()))
                 .brand(p.getBrand())
                 .mainModel(p.getMainModel())
                 .competitors(readJson(p.getCompetitors()))
@@ -293,6 +309,26 @@ public class ProjectService {
                 .createdAt(p.getCreatedAt())
                 .reviewCount(reviews)
                 .build();
+    }
+
+    private String writeDelivery(ProjectDelivery delivery) {
+        try {
+            return objectMapper.writeValueAsString(delivery.normalized());
+        } catch (Exception e) {
+            return "{\"packs\":[\"lighting\"],\"overseas\":false}";
+        }
+    }
+
+    private ProjectDelivery readDelivery(String json) {
+        if (!StringUtils.hasText(json)) {
+            return ProjectDelivery.defaults();
+        }
+        try {
+            ProjectDelivery raw = objectMapper.readValue(json, ProjectDelivery.class);
+            return raw == null ? ProjectDelivery.defaults() : raw.normalized();
+        } catch (Exception e) {
+            return ProjectDelivery.defaults();
+        }
     }
 
     private String writeJson(List<String> list) {

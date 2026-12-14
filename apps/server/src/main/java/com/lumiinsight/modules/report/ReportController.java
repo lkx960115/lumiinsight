@@ -43,14 +43,26 @@ public class ReportController {
 
     @GetMapping("/projects/{projectId}/reports/latest")
     @PreAuthorize("hasAuthority('report:view')")
-    public ApiResult<ReportView> latest(@PathVariable Long projectId) {
-        return ApiResult.ok(reportService.latest(projectId));
+    public ApiResult<ReportView> latest(
+            @PathVariable Long projectId,
+            @RequestParam(required = false) String month
+    ) {
+        return ApiResult.ok(reportService.latest(projectId, month));
+    }
+
+    @GetMapping("/projects/{projectId}/report-months")
+    @PreAuthorize("hasAuthority('report:view')")
+    public ApiResult<java.util.List<String>> months(@PathVariable Long projectId) {
+        return ApiResult.ok(reportService.availableMonths(projectId));
     }
 
     @PostMapping("/projects/{projectId}/reports")
     @PreAuthorize("hasAuthority('report:generate')")
-    public ApiResult<ReportView> generate(@PathVariable Long projectId) {
-        return ApiResult.ok(reportService.generateForProject(projectId));
+    public ApiResult<ReportView> generate(
+            @PathVariable Long projectId,
+            @RequestParam(required = false) String month
+    ) {
+        return ApiResult.ok(reportService.generateForProject(projectId, month));
     }
 
     @GetMapping("/reports/{id}/export")
