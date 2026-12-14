@@ -14,6 +14,8 @@ public class ChannelView {
     private String requestTemplate;
     private String reviewMapping;
     private String itemsPath;
+    private String nextCursorPath;
+    private String hasMorePath;
     private Integer pageSize;
     private Integer supportsCompetitor;
     private Integer enabled;

@@ -165,11 +165,19 @@
         </el-form-item>
         <el-form-item label="参数模板">
           <el-input v-model="cForm.requestTemplate" placeholder="itemId=${productId}&page=${page}" />
-          <div class="muted">可用占位：商品ID、页码、起始时间；Token 由系统自动附加</div>
+          <div class="muted">可用占位：${productId}、${page}、${pageSize}、${cursor}；Token 由系统自动附加</div>
         </el-form-item>
         <el-form-item label="列表路径">
           <el-input v-model="cForm.itemsPath" placeholder="$.data" />
           <div class="muted">返回里哪一节是评价数组，如 $.data 或 $.data.list</div>
+        </el-form-item>
+        <el-form-item label="下一页游标">
+          <el-input v-model="cForm.nextCursorPath" placeholder="$.data.cursor" />
+          <div class="muted">小红书这类按游标翻页时填；参数模板里写 ${cursor}</div>
+        </el-form-item>
+        <el-form-item label="还有下一页">
+          <el-input v-model="cForm.hasMorePath" placeholder="$.data.has_more" />
+          <div class="muted">返回里表示是否还有下一页的路径，可空</div>
         </el-form-item>
         <el-form-item label="字段映射">
           <el-input v-model="cForm.reviewMapping" type="textarea" :rows="7" placeholder='{"reviewId":"$.id","content":"$.content"}' />
@@ -274,7 +282,15 @@ const PLATFORMS = [
 
 const JUSTONE_PRESETS: Record<
   string,
-  { endpointPath: string; requestTemplate: string; itemsPath: string; mapping: Record<string, string>; pageSize: number }
+  {
+    endpointPath: string
+    requestTemplate: string
+    itemsPath: string
+    nextCursorPath?: string
+    hasMorePath?: string
+    mapping: Record<string, string>
+    pageSize: number
+  }
 > = {
   jd: {
     endpointPath: '/api/jd/get-item-comments/v1',
@@ -294,6 +310,7 @@ const JUSTONE_PRESETS: Record<
     endpointPath: '/api/taobao/get-item-comment/v3',
     requestTemplate: 'itemId=${productId}&orderType=feedbackdate&page=${page}',
     itemsPath: '$.data.comments',
+    hasMorePath: '$.data.hasNextPage',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -308,6 +325,7 @@ const JUSTONE_PRESETS: Record<
     endpointPath: '/api/douyin-ec/get-item-comments/v1',
     requestTemplate: 'itemId=${productId}&page=${page}',
     itemsPath: '$.data.Comments',
+    hasMorePath: '$.data.HasMore',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -320,8 +338,10 @@ const JUSTONE_PRESETS: Record<
   },
   xiaohongshu: {
     endpointPath: '/api/xiaohongshu/get-note-comment/v2',
-    requestTemplate: 'noteId=${productId}&sort=latest&lastCursor=',
+    requestTemplate: 'noteId=${productId}&sort=latest&lastCursor=${cursor}',
     itemsPath: '$.data.comments',
+    nextCursorPath: '$.data.cursor',
+    hasMorePath: '$.data.has_more',
     mapping: {
       reviewId: '$.id',
       content: '$.content',
@@ -388,6 +408,8 @@ function emptyChannel(platform = 'jd') {
     httpMethod: 'GET',
     requestTemplate: preset.requestTemplate,
     itemsPath: preset.itemsPath,
+    nextCursorPath: preset.nextCursorPath || '',
+    hasMorePath: preset.hasMorePath || '',
     reviewMapping: JSON.stringify(preset.mapping, null, 2),
     pageSize: preset.pageSize,
     supportsCompetitor: 1,
@@ -431,6 +453,8 @@ function applyJustOnePreset() {
   cForm.endpointPath = preset.endpointPath
   cForm.requestTemplate = preset.requestTemplate
   cForm.itemsPath = preset.itemsPath
+  cForm.nextCursorPath = preset.nextCursorPath || ''
+  cForm.hasMorePath = preset.hasMorePath || ''
   cForm.reviewMapping = JSON.stringify(preset.mapping, null, 2)
   cForm.pageSize = preset.pageSize
   cForm.httpMethod = 'GET'

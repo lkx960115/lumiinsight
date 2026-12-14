@@ -127,6 +127,8 @@ public class DataSourceAdminService {
         c.setRequestTemplate(req.getRequestTemplate());
         c.setReviewMapping(req.getReviewMapping());
         c.setItemsPath(req.getItemsPath().trim());
+        c.setNextCursorPath(blankToNull(req.getNextCursorPath()));
+        c.setHasMorePath(blankToNull(req.getHasMorePath()));
         c.setPageSize(Math.max(0, nonNull(req.getPageSize())));
         c.setSupportsCompetitor(req.getSupportsCompetitor() == null ? 1 : req.getSupportsCompetitor());
         c.setEnabled(req.getEnabled() == null ? 1 : req.getEnabled());
@@ -227,10 +229,19 @@ public class DataSourceAdminService {
                 .requestTemplate(c.getRequestTemplate())
                 .reviewMapping(c.getReviewMapping())
                 .itemsPath(c.getItemsPath())
+                .nextCursorPath(c.getNextCursorPath())
+                .hasMorePath(c.getHasMorePath())
                 .pageSize(c.getPageSize())
                 .supportsCompetitor(c.getSupportsCompetitor())
                 .enabled(c.getEnabled())
                 .build();
+    }
+
+    private static String blankToNull(String value) {
+        if (!StringUtils.hasText(value)) {
+            return null;
+        }
+        return value.trim();
     }
 
     private static BigDecimal readDecimal(Map<String, Object> row, String key) {

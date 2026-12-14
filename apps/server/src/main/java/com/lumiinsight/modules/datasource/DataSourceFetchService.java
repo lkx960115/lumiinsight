@@ -122,13 +122,15 @@ public class DataSourceFetchService {
         int requests = 0;
         int billedItems = 0;
         String stopReason = null;
+        boolean cursorMode = usesCursor(channel);
+        String cursor = "";
         try {
             for (int page = 1; page <= maxPages; page++) {
                 if (budgetExceeded(provider)) {
                     stopReason = "今天额度用完了，已停";
                     break;
                 }
-                PageResult pageResult = fetchPage(provider, channel, token, productId.trim(), page, mapping);
+                PageResult pageResult = fetchPage(provider, channel, token, productId.trim(), page, cursor, mapping);
                 requests++;
                 if (!pageResult.ok()) {
                     stopReason = pageResult.message();
@@ -150,7 +152,24 @@ public class DataSourceFetchService {
                     out.add(row);
                 }
                 pages++;
-                if (pageResult.items().isEmpty() || pageResult.items().size() < Math.max(1, channel.getPageSize() == null ? 1 : channel.getPageSize())) {
+                if (pageResult.items().isEmpty()) {
+                    break;
+                }
+                if (cursorMode) {
+                    if (!pageResult.hasMore()) {
+                        break;
+                    }
+                    String next = pageResult.nextCursor();
+                    if (!StringUtils.hasText(next) || next.equals(cursor)) {
+                        break;
+                    }
+                    cursor = next;
+                    continue;
+                }
+                if (StringUtils.hasText(channel.getHasMorePath()) && !pageResult.hasMore()) {
+                    break;
+                }
+                if (pageResult.items().size() < Math.max(1, channel.getPageSize() == null ? 1 : channel.getPageSize())) {
                     break;
                 }
             }
@@ -175,9 +194,10 @@ public class DataSourceFetchService {
             String token,
             String productId,
             int page,
+            String cursor,
             Map<String, String> mapping
     ) {
-        String url = buildUrl(provider, channel, token, productId, page);
+        String url = buildUrl(provider, channel, token, productId, page, cursor);
         String body;
         try {
             HttpRequest request = HttpRequest.newBuilder(URI.create(url))
@@ -217,7 +237,54 @@ public class DataSourceFetchService {
             }
             rows.add(row);
         }
-        return PageResult.ok(rows);
+        String nextCursor = StringUtils.hasText(channel.getNextCursorPath())
+                ? JsonPathLite.text(root, channel.getNextCursorPath())
+                : null;
+        boolean hasMore = resolveHasMore(root, channel, rows.size(), nextCursor);
+        return PageResult.ok(rows, nextCursor, hasMore);
+    }
+
+    private static boolean usesCursor(DataSourceChannel channel) {
+        if (channel == null) {
+            return false;
+        }
+        if (StringUtils.hasText(channel.getNextCursorPath())) {
+            return true;
+        }
+        String template = channel.getRequestTemplate();
+        return StringUtils.hasText(template) && template.contains("${cursor}");
+    }
+
+    private static boolean resolveHasMore(
+            JsonNode root,
+            DataSourceChannel channel,
+            int itemCount,
+            String nextCursor
+    ) {
+        if (StringUtils.hasText(channel.getHasMorePath())) {
+            String raw = JsonPathLite.text(root, channel.getHasMorePath());
+            if (StringUtils.hasText(raw)) {
+                String normalized = raw.trim().toLowerCase();
+                if ("false".equals(normalized) || "0".equals(normalized) || "no".equals(normalized)) {
+                    return false;
+                }
+                if ("true".equals(normalized) || "1".equals(normalized) || "yes".equals(normalized)) {
+                    return true;
+                }
+            }
+            JsonNode node = JsonPathLite.read(root, channel.getHasMorePath());
+            if (node != null && node.isBoolean()) {
+                return node.asBoolean();
+            }
+            if (node != null && node.isNumber()) {
+                return node.asInt() != 0;
+            }
+        }
+        if (usesCursor(channel)) {
+            return StringUtils.hasText(nextCursor);
+        }
+        int pageSize = channel.getPageSize() == null ? 0 : channel.getPageSize();
+        return pageSize <= 0 || itemCount >= pageSize;
     }
 
     private ReviewImportRow mapRow(JsonNode item, Map<String, String> mapping) {
@@ -291,6 +358,17 @@ public class DataSourceFetchService {
     }
 
     static String buildUrl(DataSourceProvider provider, DataSourceChannel channel, String token, String productId, int page) {
+        return buildUrl(provider, channel, token, productId, page, "");
+    }
+
+    static String buildUrl(
+            DataSourceProvider provider,
+            DataSourceChannel channel,
+            String token,
+            String productId,
+            int page,
+            String cursor
+    ) {
         StringBuilder sb = new StringBuilder(provider.getBaseUrl()).append(channel.getEndpointPath());
         String template = channel.getRequestTemplate();
         String extra = "";
@@ -299,6 +377,7 @@ public class DataSourceFetchService {
                     .replace("${productId}", encode(productId))
                     .replace("${page}", String.valueOf(page))
                     .replace("${pageSize}", String.valueOf(channel.getPageSize() == null ? 0 : channel.getPageSize()))
+                    .replace("${cursor}", encode(cursor == null ? "" : cursor))
                     .trim();
             while (extra.startsWith("?") || extra.startsWith("&")) {
                 extra = extra.substring(1);
@@ -356,13 +435,19 @@ public class DataSourceFetchService {
     public record Route(DataSourceProvider provider, DataSourceChannel channel) {
     }
 
-    private record PageResult(boolean ok, String message, List<ReviewImportRow> items) {
-        static PageResult ok(List<ReviewImportRow> items) {
-            return new PageResult(true, "", items);
+    private record PageResult(
+            boolean ok,
+            String message,
+            List<ReviewImportRow> items,
+            String nextCursor,
+            boolean hasMore
+    ) {
+        static PageResult ok(List<ReviewImportRow> items, String nextCursor, boolean hasMore) {
+            return new PageResult(true, "", items, nextCursor, hasMore);
         }
 
         static PageResult fail(String message) {
-            return new PageResult(false, message, List.of());
+            return new PageResult(false, message, List.of(), null, false);
         }
     }
 }

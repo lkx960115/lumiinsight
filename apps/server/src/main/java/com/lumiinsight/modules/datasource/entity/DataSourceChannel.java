@@ -17,6 +17,10 @@ public class DataSourceChannel {
     private String requestTemplate;
     private String reviewMapping;
     private String itemsPath;
+    /** 下一页游标 JSONPath，如 $.data.cursor；空则按页码翻 */
+    private String nextCursorPath;
+    /** 是否还有下一页 JSONPath，如 $.data.has_more */
+    private String hasMorePath;
     private Integer pageSize;
     private Integer supportsCompetitor;
     private Integer enabled;
