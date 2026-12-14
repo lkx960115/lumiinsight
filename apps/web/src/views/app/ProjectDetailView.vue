@@ -31,6 +31,45 @@
     </div>
 
     <el-card class="block">
+      <template #header>本月判断</template>
+      <p class="muted">按差评条数最多的方面来排。点一条，标题和原话跟着换，下面的评论也会筛到这个方面。</p>
+      <div v-loading="briefLoading">
+        <template v-if="picked">
+          <h3 class="brief-title">{{ picked.title }}</h3>
+          <p v-if="picked.quote">「{{ picked.quote }}」</p>
+          <p v-else class="muted">这条还没有原话。</p>
+          <p class="muted">{{ briefWhen }}</p>
+          <div class="overview-stats">
+            <div class="overview-stat">
+              <strong>{{ brief.negPercent }}%</strong>
+              <span>负向占比</span>
+            </div>
+            <div v-for="item in brief.issues || []" :key="item.key" class="overview-stat brief-pick" :class="{ 'is-on': item.key === briefKey }">
+              <strong>{{ item.count }}</strong>
+              <span>{{ item.name }}</span>
+              <div class="row-actions">
+                <el-button text @click="pickBrief(item)">看这条</el-button>
+              </div>
+            </div>
+          </div>
+          <div v-if="brief.platforms?.length" class="overview-stats">
+            <div v-for="item in brief.platforms" :key="item.platform" class="overview-stat">
+              <strong>{{ item.count }}</strong>
+              <span>{{ platformLabel(item.platform) }}</span>
+            </div>
+          </div>
+          <div v-for="item in brief.signals || []" :key="item.key" class="report-claim brief-pick" :class="{ 'is-on': item.key === briefKey }">
+            <p><span class="cell-note">{{ item.name }}</span> {{ item.title }}</p>
+            <div class="row-actions">
+              <el-button text @click="pickBrief(item)">看这条</el-button>
+            </div>
+          </div>
+        </template>
+        <p v-else-if="!briefLoading" class="muted">还没有能改品的判断。请先同步评价并完成清洗并分析。</p>
+      </div>
+    </el-card>
+
+    <el-card class="block">
       <template #header>口碑预警</template>
       <p class="muted">对照最近一个月和上一月。方面负向突然变多、新出现的槽点、有效评论明显变少，会出现在这里。每次对照的结论和原评会留在本项目，方便复盘。没有评论时间时无法对照。</p>
       <div v-loading="alertsLoading">
@@ -304,6 +343,9 @@ const watchingJobId = ref<number | null>(null)
 const latestReport = ref<any>(null)
 const alerts = ref<any[]>([])
 const alertsLoading = ref(false)
+const brief = ref<any>(null)
+const briefLoading = ref(false)
+const briefKey = ref('')
 const alertDrawer = ref(false)
 const alertEvidences = ref<any[]>([])
 const editVisible = ref(false)
@@ -351,6 +393,18 @@ const runningNote = computed(() => {
   if (note && /已完成|第 \d+ \/ \d+ 步/.test(note)) return note
   return ''
 })
+const briefPicks = computed(() => {
+  const issues = brief.value?.issues || []
+  const signals = brief.value?.signals || []
+  return [...issues, ...signals]
+})
+const picked = computed(() => briefPicks.value.find((item) => item.key === briefKey.value) || briefPicks.value[0] || null)
+const briefWhen = computed(() => {
+  const row = brief.value
+  if (!row) return ''
+  const month = row.monthLabel ? row.monthLabel + ' · ' : ''
+  return month + '声量 ' + (row.counted || 0)
+})
 const reviewEmptyText = computed(() => {
   if (reviewLoadError.value) return reviewLoadError.value
   if (searchMode.value === 'meaning') {
@@ -374,6 +428,11 @@ function resetReviews() {
   searchMode.value = 'text'
   reviewLoadError.value = ''
   searchReviews()
+}
+
+function pickBrief(item: { key: string; aspect?: string }) {
+  briefKey.value = item.key
+  if (item.aspect) onSelectAspect(item.aspect)
 }
 
 function onSelectAspect(name: string) {
@@ -416,7 +475,7 @@ async function saveProject() {
 async function load() {
   const { data } = await http.get(`/projects/${id}`)
   project.value = data.data
-  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport()])
+  await Promise.all([loadShops(), loadJobs(), loadPipeline(), loadReviews(), loadOverview(), loadLatestReport(), loadBrief()])
   loadAlerts()
 }
 
@@ -435,6 +494,25 @@ async function loadAlerts() {
 function openAlert(item: { evidences?: any[] }) {
   alertEvidences.value = item.evidences || []
   alertDrawer.value = true
+}
+
+async function loadBrief() {
+  briefLoading.value = true
+  try {
+    const { data } = await http.get(`/projects/${id}/brief`)
+    brief.value = data.data
+    const first = data.data?.issues?.[0]
+    if (first && !briefPicksHas(briefKey.value, data.data)) briefKey.value = first.key
+  } catch {
+    brief.value = null
+  } finally {
+    briefLoading.value = false
+  }
+}
+
+function briefPicksHas(key: string, row: any) {
+  const all = [...(row?.issues || []), ...(row?.signals || [])]
+  return all.some((item) => item.key === key)
 }
 
 async function loadOverview() {

@@ -3,6 +3,7 @@ package com.lumiinsight.modules.review;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lumiinsight.common.api.ApiResult;
 import com.lumiinsight.modules.evidence.SemanticReviewService;
+import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.dto.ReviewView;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -18,10 +19,22 @@ public class ReviewController {
 
     private final ReviewQueryService reviewQueryService;
     private final SemanticReviewService semanticReviewService;
+    private final BriefService briefService;
 
-    public ReviewController(ReviewQueryService reviewQueryService, SemanticReviewService semanticReviewService) {
+    public ReviewController(
+            ReviewQueryService reviewQueryService,
+            SemanticReviewService semanticReviewService,
+            BriefService briefService
+    ) {
         this.reviewQueryService = reviewQueryService;
         this.semanticReviewService = semanticReviewService;
+        this.briefService = briefService;
+    }
+
+    @GetMapping("/brief")
+    @PreAuthorize("hasAnyAuthority('review:view', 'project:view')")
+    public ApiResult<ProjectBrief> brief(@PathVariable Long projectId) {
+        return ApiResult.ok(briefService.brief(projectId));
     }
 
     @GetMapping("/overview")

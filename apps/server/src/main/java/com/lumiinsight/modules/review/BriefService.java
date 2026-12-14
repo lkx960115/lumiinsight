@@ -1,0 +1,303 @@
+package com.lumiinsight.modules.review;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lumiinsight.common.util.MaskingUtil;
+import com.lumiinsight.modules.project.ProjectService;
+import com.lumiinsight.modules.project.entity.Project;
+import com.lumiinsight.modules.project.mapper.ProjectMapper;
+import com.lumiinsight.modules.review.dto.ProjectBrief;
+import com.lumiinsight.modules.review.entity.Review;
+import com.lumiinsight.modules.review.entity.ReviewAspect;
+import com.lumiinsight.modules.review.mapper.ReviewAspectMapper;
+import com.lumiinsight.modules.review.mapper.ReviewMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+@Service
+public class BriefService {
+
+    private final ProjectService projectService;
+    private final ProjectMapper projectMapper;
+    private final ReviewMapper reviewMapper;
+    private final ReviewAspectMapper reviewAspectMapper;
+    private final ObjectMapper objectMapper;
+
+    public BriefService(
+            ProjectService projectService,
+            ProjectMapper projectMapper,
+            ReviewMapper reviewMapper,
+            ReviewAspectMapper reviewAspectMapper,
+            ObjectMapper objectMapper
+    ) {
+        this.projectService = projectService;
+        this.projectMapper = projectMapper;
+        this.reviewMapper = reviewMapper;
+        this.reviewAspectMapper = reviewAspectMapper;
+        this.objectMapper = objectMapper;
+    }
+
+    public ProjectBrief brief(Long projectId) {
+        projectService.requireVisible(projectId);
+        return briefUnchecked(projectId);
+    }
+
+    public ProjectBrief briefUnchecked(Long projectId) {
+        Project project = projectMapper.selectById(projectId);
+        List<Review> counted = reviewMapper.selectList(
+                new LambdaQueryWrapper<Review>()
+                        .eq(Review::getProjectId, projectId)
+                        .eq(Review::getCounted, 1)
+        );
+        Map<Long, Review> byId = new HashMap<>();
+        long analyzed = 0;
+        long neg = 0;
+        YearMonth latest = null;
+        Map<String, Long> platforms = new HashMap<>();
+        Map<YearMonth, Long> negByMonth = new HashMap<>();
+        for (Review review : counted) {
+            byId.put(review.getId(), review);
+            if (StringUtils.hasText(review.getPlatform())) {
+                platforms.merge(review.getPlatform(), 1L, Long::sum);
+            }
+            YearMonth month = monthOf(review);
+            if (month != null && (latest == null || month.isAfter(latest))) {
+                latest = month;
+            }
+            if (!StringUtils.hasText(review.getSentiment())) {
+                continue;
+            }
+            analyzed++;
+            if ("neg".equals(review.getSentiment()) && month != null) {
+                neg++;
+                negByMonth.merge(month, 1L, Long::sum);
+            } else if ("neg".equals(review.getSentiment())) {
+                neg++;
+            }
+        }
+        Map<String, long[]> aspectNeg = new HashMap<>();
+        Map<String, Review> aspectQuote = new HashMap<>();
+        Map<String, Map<YearMonth, Long>> aspectMonthNeg = new HashMap<>();
+        if (!byId.isEmpty()) {
+            List<ReviewAspect> rows = reviewAspectMapper.selectList(
+                    new LambdaQueryWrapper<ReviewAspect>().eq(ReviewAspect::getProjectId, projectId)
+            );
+            for (ReviewAspect row : rows) {
+                if (row.getReviewId() == null || !byId.containsKey(row.getReviewId()) || !StringUtils.hasText(row.getAspectName())) {
+                    continue;
+                }
+                if (!"neg".equals(row.getSentiment())) {
+                    continue;
+                }
+                String name = row.getAspectName().trim();
+                aspectNeg.computeIfAbsent(name, key -> new long[1])[0]++;
+                Review review = byId.get(row.getReviewId());
+                Review current = aspectQuote.get(name);
+                if (current == null || newer(review, current)) {
+                    aspectQuote.put(name, review);
+                }
+                YearMonth month = monthOf(review);
+                if (month != null) {
+                    aspectMonthNeg.computeIfAbsent(name, key -> new HashMap<>()).merge(month, 1L, Long::sum);
+                }
+            }
+        }
+        List<String> ranked = aspectNeg.entrySet().stream()
+                .filter(entry -> entry.getValue()[0] > 0)
+                .sorted(Comparator.<Map.Entry<String, long[]>>comparingLong(entry -> entry.getValue()[0]).reversed())
+                .map(Map.Entry::getKey)
+                .limit(3)
+                .toList();
+        List<ProjectBrief.Pick> issues = new ArrayList<>();
+        for (String name : ranked) {
+            Review quote = aspectQuote.get(name);
+            issues.add(ProjectBrief.Pick.builder()
+                    .key("issue:" + name)
+                    .kind("issue")
+                    .name(name)
+                    .title("本月先改" + name)
+                    .count(aspectNeg.get(name)[0])
+                    .quote(quoteOf(quote))
+                    .aspect(name)
+                    .reviewId(quote == null ? null : quote.getId())
+                    .build());
+        }
+        ProjectBrief.Pick top = issues.isEmpty() ? null : issues.get(0);
+        List<String> competitors = competitorsOf(project);
+        String mainModel = project == null ? "" : project.getMainModel();
+        List<ProjectBrief.Pick> signals = new ArrayList<>();
+        signals.add(alertOf(top, latest, aspectMonthNeg));
+        signals.add(hitOf(counted, competitors, mainModel, aspectNeg, aspectQuote));
+        signals.add(burstOf(counted, latest, negByMonth));
+        int percent = analyzed <= 0 ? 0 : (int) Math.round(neg * 100.0 / analyzed);
+        return ProjectBrief.builder()
+                .headline(top == null ? "还没有能改品的判断" : top.getTitle())
+                .quote(top == null ? "" : top.getQuote())
+                .monthLabel(latest == null ? "" : latest.getMonthValue() + " 月")
+                .counted(counted.size())
+                .negPercent(percent)
+                .issues(issues)
+                .platforms(platformRows(platforms))
+                .signals(signals)
+                .build();
+    }
+
+    private ProjectBrief.Pick alertOf(
+            ProjectBrief.Pick top,
+            YearMonth latest,
+            Map<String, Map<YearMonth, Long>> aspectMonthNeg
+    ) {
+        if (top == null) {
+            return signal("alert", "预警", "还没有差评可对照", "", "", null);
+        }
+        long recent = monthCount(aspectMonthNeg.get(top.getName()), latest);
+        long prev = monthCount(aspectMonthNeg.get(top.getName()), latest == null ? null : latest.minusMonths(1));
+        String title = recent > prev
+                ? top.getName() + "负向变多，先看" + top.getName()
+                : "先看" + top.getName();
+        return signal("alert", "预警", title, top.getQuote(), top.getAspect(), top.getReviewId());
+    }
+
+    private ProjectBrief.Pick hitOf(
+            List<Review> counted,
+            List<String> competitors,
+            String mainModel,
+            Map<String, long[]> aspectNeg,
+            Map<String, Review> aspectQuote
+    ) {
+        if (competitors.isEmpty()) {
+            return signal("hit", "爆品", "还没填写竞品，填上后才能看它靠什么卖", "", "", null);
+        }
+        boolean anyCompetitorReview = counted.stream().anyMatch(review -> matchesAny(review.getProductName(), competitors));
+        if (!anyCompetitorReview) {
+            return signal("hit", "爆品", "还没有竞品原评，导入带商品名的评论后再看", "", "", null);
+        }
+        String best = null;
+        long bestGap = 0;
+        for (Map.Entry<String, long[]> entry : aspectNeg.entrySet()) {
+            long ours = entry.getValue()[0];
+            if (ours < 2) {
+                continue;
+            }
+            if (ours > bestGap) {
+                bestGap = ours;
+                best = entry.getKey();
+            }
+        }
+        if (best == null) {
+            return signal("hit", "爆品", "竞品评论已在，本品还没有成类的差评", "", "", null);
+        }
+        Review quote = aspectQuote.get(best);
+        String rival = competitors.get(0);
+        String ours = StringUtils.hasText(mainModel) ? mainModel : "本品";
+        return signal(
+                "hit",
+                "爆品",
+                rival + "和" + ours + "放在一起看，本品差评最多的是" + best,
+                quoteOf(quote),
+                best,
+                quote == null ? null : quote.getId()
+        );
+    }
+
+    private ProjectBrief.Pick burstOf(List<Review> counted, YearMonth latest, Map<YearMonth, Long> negByMonth) {
+        if (latest == null) {
+            return signal("burst", "突发", "评论没有时间，看不出哪天突然在说", "", "", null);
+        }
+        long recent = negByMonth.getOrDefault(latest, 0L);
+        long prev = negByMonth.getOrDefault(latest.minusMonths(1), 0L);
+        if (recent >= 4 && recent >= prev * 2) {
+            Review quote = counted.stream()
+                    .filter(review -> "neg".equals(review.getSentiment()) && latest.equals(monthOf(review)))
+                    .max(Comparator.comparing(Review::getReviewTime, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .orElse(null);
+            return signal("burst", "突发", latest.getMonthValue() + " 月负向突然变多", quoteOf(quote), "", quote == null ? null : quote.getId());
+        }
+        return signal("burst", "突发", "最近没有突然集中的差评", "", "", null);
+    }
+
+    private static ProjectBrief.Pick signal(String key, String kind, String title, String quote, String aspect, Long reviewId) {
+        return ProjectBrief.Pick.builder()
+                .key(key)
+                .kind(kind)
+                .name(kind)
+                .title(title)
+                .quote(quote == null ? "" : quote)
+                .aspect(aspect == null ? "" : aspect)
+                .reviewId(reviewId)
+                .build();
+    }
+
+    private static long monthCount(Map<YearMonth, Long> months, YearMonth month) {
+        if (months == null || month == null) {
+            return 0;
+        }
+        return months.getOrDefault(month, 0L);
+    }
+
+    private List<ProjectBrief.PlatformCount> platformRows(Map<String, Long> platforms) {
+        return platforms.entrySet().stream()
+                .sorted(Comparator.<Map.Entry<String, Long>>comparingLong(Map.Entry::getValue).reversed())
+                .map(entry -> ProjectBrief.PlatformCount.builder().platform(entry.getKey()).count(entry.getValue()).build())
+                .toList();
+    }
+
+    private List<String> competitorsOf(Project project) {
+        if (project == null || !StringUtils.hasText(project.getCompetitors())) {
+            return List.of();
+        }
+        try {
+            List<String> rows = objectMapper.readValue(project.getCompetitors(), new TypeReference<>() {});
+            return rows.stream().filter(StringUtils::hasText).map(String::trim).toList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private static boolean matchesAny(String productName, List<String> names) {
+        if (!StringUtils.hasText(productName)) {
+            return false;
+        }
+        for (String name : names) {
+            if (productName.contains(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static YearMonth monthOf(Review review) {
+        LocalDateTime time = review.getReviewTime();
+        return time == null ? null : YearMonth.from(time);
+    }
+
+    private static boolean newer(Review candidate, Review current) {
+        if (candidate.getReviewTime() == null) {
+            return false;
+        }
+        if (current.getReviewTime() == null) {
+            return true;
+        }
+        return candidate.getReviewTime().isAfter(current.getReviewTime());
+    }
+
+    private static String quoteOf(Review review) {
+        if (review == null || !StringUtils.hasText(review.getContent())) {
+            return "";
+        }
+        String text = MaskingUtil.maskReview(review.getContent()).replaceAll("\\s+", " ").trim();
+        if (text.length() <= 42) {
+            return text;
+        }
+        return text.substring(0, 42) + "…";
+    }
+}

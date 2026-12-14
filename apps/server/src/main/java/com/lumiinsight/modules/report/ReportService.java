@@ -20,7 +20,9 @@ import com.lumiinsight.modules.project.mapper.ProjectMapper;
 import com.lumiinsight.modules.report.dto.ReportView;
 import com.lumiinsight.modules.report.entity.Report;
 import com.lumiinsight.modules.report.mapper.ReportMapper;
+import com.lumiinsight.modules.review.BriefService;
 import com.lumiinsight.modules.review.ReviewQueryService;
+import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.entity.Review;
 import com.lumiinsight.modules.review.mapper.ReviewMapper;
@@ -59,6 +61,7 @@ public class ReportService {
     private final LlmRuntimeService llmRuntimeService;
     private final LlmUsageService llmUsageService;
     private final WorkerClient workerClient;
+    private final BriefService briefService;
 
     public ReportService(
             ReportMapper reportMapper,
@@ -73,7 +76,8 @@ public class ReportService {
             AuditService auditService,
             LlmRuntimeService llmRuntimeService,
             LlmUsageService llmUsageService,
-            WorkerClient workerClient
+            WorkerClient workerClient,
+            BriefService briefService
     ) {
         this.reportMapper = reportMapper;
         this.projectMapper = projectMapper;
@@ -88,6 +92,7 @@ public class ReportService {
         this.llmRuntimeService = llmRuntimeService;
         this.llmUsageService = llmUsageService;
         this.workerClient = workerClient;
+        this.briefService = briefService;
     }
 
     public ReportView generateForProject(Long projectId) {
@@ -187,6 +192,10 @@ public class ReportService {
         if (sections.isEmpty()) {
             throw BizException.of("NO_EVIDENCE", "结论没有可用原评，不能生成报告。");
         }
+        ReportView.Section brief = briefSection(briefService.briefUnchecked(projectId), evidence);
+        if (brief != null) {
+            sections.add(0, brief);
+        }
         notifyProgress(progress, "正在生成报告（第 3 / 3 步）");
         Report row = new Report();
         row.setProjectId(projectId);
@@ -198,6 +207,33 @@ public class ReportService {
         row.setCreatedBy(userId);
         reportMapper.insert(row);
         return toDetail(row);
+    }
+
+    private static ReportView.Section briefSection(ProjectBrief brief, List<Evidence> evidence) {
+        if (brief == null || brief.getIssues() == null || brief.getIssues().isEmpty()) {
+            return null;
+        }
+        Map<Long, Long> evidenceByReview = new LinkedHashMap<>();
+        for (Evidence row : evidence) {
+            if (row.getReviewId() != null && row.getId() != null) {
+                evidenceByReview.putIfAbsent(row.getReviewId(), row.getId());
+            }
+        }
+        List<ReportView.Claim> claims = new ArrayList<>();
+        for (ProjectBrief.Pick issue : brief.getIssues()) {
+            Long evidenceId = issue.getReviewId() == null ? null : evidenceByReview.get(issue.getReviewId());
+            if (evidenceId == null || !StringUtils.hasText(issue.getQuote())) {
+                continue;
+            }
+            claims.add(ReportView.Claim.builder()
+                    .text(issue.getTitle() + "。" + issue.getName() + "差评 " + issue.getCount() + " 条。「" + issue.getQuote() + "」")
+                    .evidenceIds(List.of(evidenceId))
+                    .build());
+        }
+        if (claims.isEmpty()) {
+            return null;
+        }
+        return ReportView.Section.builder().code("brief").title("本月判断").claims(claims).build();
     }
 
     private static void notifyProgress(Consumer<String> progress, String message) {

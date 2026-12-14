@@ -530,6 +530,17 @@ h2 {
   font-size: 13px;
 }
 
+.brief-title {
+  margin: 8px 0;
+  font-family: var(--font-head);
+  font-size: 28px;
+  line-height: 1.25;
+}
+
+.brief-pick.is-on {
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
 .overview-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
