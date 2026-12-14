@@ -948,6 +948,23 @@ h2 {
   margin: 0 0 8px;
 }
 
+.report-claim-multi {
+  white-space: pre-line;
+}
+
+.improve-pri {
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.improve-pri[data-level='P0'] {
+  color: var(--neg);
+}
+
+.improve-pri[data-level='P1'] {
+  color: var(--warn);
+}
+
 .report-quote {
   margin: 8px 0 0;
   font-size: 15px;

@@ -7,7 +7,9 @@ import com.lumiinsight.common.util.MaskingUtil;
 import com.lumiinsight.modules.project.ProjectService;
 import com.lumiinsight.modules.project.entity.Project;
 import com.lumiinsight.modules.project.mapper.ProjectMapper;
+import com.lumiinsight.modules.evidence.dto.EvidenceView;
 import com.lumiinsight.modules.review.dto.AspectAttribution;
+import com.lumiinsight.modules.review.dto.ImprovementItem;
 import com.lumiinsight.modules.review.dto.ProjectBrief;
 import com.lumiinsight.modules.review.entity.Review;
 import com.lumiinsight.modules.review.entity.ReviewAspect;
@@ -182,6 +184,10 @@ public class BriefService {
         signals.add(hitOf(scoped, competitors, mainModel, aspectNeg, aspectQuote));
         signals.add(burstOf(counted, focus, negByMonth));
         int percent = analyzed <= 0 ? 0 : (int) Math.round(neg * 100.0 / analyzed);
+        long monthNeg = focus == null
+                ? neg
+                : counted.stream().filter(review -> focus.equals(monthOf(review)) && "neg".equals(review.getSentiment())).count();
+        List<ImprovementItem> improvements = improvementItems(attrs, monthNeg, counted);
         return ProjectBrief.builder()
                 .headline(top == null ? "还没有能改品的判断" : top.getTitle())
                 .quote(top == null ? "" : top.getQuote())
@@ -191,6 +197,84 @@ public class BriefService {
                 .issues(issues)
                 .platforms(platformRows(platforms))
                 .signals(signals)
+                .improvements(improvements)
+                .build();
+    }
+
+    private static List<ImprovementItem> improvementItems(
+            List<AspectAttribution> attrs,
+            long totalNeg,
+            List<Review> counted
+    ) {
+        List<ImprovementComposer.Draft> drafts = ImprovementComposer.compose(attrs, totalNeg);
+        if (drafts.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Review> byId = new HashMap<>();
+        for (Review review : counted) {
+            if (review.getId() != null) {
+                byId.put(review.getId(), review);
+            }
+        }
+        List<ImprovementItem> out = new ArrayList<>(drafts.size());
+        for (ImprovementComposer.Draft draft : drafts) {
+            List<EvidenceView> evidences = new ArrayList<>();
+            if (draft.reviewIds() != null) {
+                for (Long reviewId : draft.reviewIds()) {
+                    Review review = byId.get(reviewId);
+                    if (review == null) {
+                        continue;
+                    }
+                    evidences.add(toEvidence(review, draft.aspect()));
+                    if (evidences.size() >= 3) {
+                        break;
+                    }
+                }
+            }
+            if (evidences.isEmpty() && StringUtils.hasText(draft.quote())) {
+                evidences.add(EvidenceView.builder()
+                        .id(draft.reviewIds() == null || draft.reviewIds().isEmpty() ? null : draft.reviewIds().get(0))
+                        .reviewId(draft.reviewIds() == null || draft.reviewIds().isEmpty() ? null : draft.reviewIds().get(0))
+                        .aspectName(draft.aspect())
+                        .sentiment("neg")
+                        .quote(draft.quote())
+                        .content(draft.quote())
+                        .build());
+            }
+            Long reviewId = draft.reviewIds() == null || draft.reviewIds().isEmpty()
+                    ? null
+                    : draft.reviewIds().get(0);
+            out.add(ImprovementItem.builder()
+                    .key(draft.key())
+                    .priority(draft.priority())
+                    .priorityLabel(draft.priorityLabel())
+                    .problem(draft.problem())
+                    .impact(draft.impact())
+                    .action(draft.action())
+                    .aspect(draft.aspect())
+                    .name(draft.name())
+                    .count(draft.count())
+                    .quote(draft.quote())
+                    .reviewId(reviewId)
+                    .reviewIds(draft.reviewIds())
+                    .evidences(evidences)
+                    .build());
+        }
+        return out;
+    }
+
+    private static EvidenceView toEvidence(Review row, String aspect) {
+        String content = MaskingUtil.maskReview(row.getContent());
+        String sentiment = StringUtils.hasText(row.getSentiment()) ? row.getSentiment() : "neg";
+        return EvidenceView.builder()
+                .id(row.getId())
+                .reviewId(row.getId())
+                .aspectName(aspect)
+                .sentiment(sentiment)
+                .quote(content)
+                .platform(row.getPlatform())
+                .content(content)
+                .reviewTime(row.getReviewTime())
                 .build();
     }
 

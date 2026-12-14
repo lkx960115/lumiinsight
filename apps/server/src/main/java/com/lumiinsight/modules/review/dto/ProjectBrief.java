@@ -16,6 +16,7 @@ public class ProjectBrief {
     private List<Pick> issues;
     private List<PlatformCount> platforms;
     private List<Pick> signals;
+    private List<ImprovementItem> improvements;
 
     @Data
     @Builder

@@ -25,6 +25,7 @@ import com.lumiinsight.modules.review.AttributionService;
 import com.lumiinsight.modules.review.BriefAttrCacheService;
 import com.lumiinsight.modules.review.BriefService;
 import com.lumiinsight.modules.review.HitTeardownService;
+import com.lumiinsight.modules.review.ImprovementComposer;
 import com.lumiinsight.modules.review.MoodTimelineService;
 import com.lumiinsight.modules.review.ReviewQueryService;
 import com.lumiinsight.modules.review.dto.AspectAttribution;
@@ -312,6 +313,7 @@ public class ReportService {
         List<AspectAttribution> attrs = attributionService.forProject(projectId, true, period);
         briefAttrCacheService.save(projectId, period, attrs);
         sections = insertAttribution(sections, attrs, evidence);
+        sections = insertImprovements(sections, attrs, evidence, overview.getNeg());
         sections = insertHitTeardown(sections, hitTeardownService.teardownUnchecked(projectId, null, period.toString()), evidence);
         sections = insertMood(sections, moodTimelineService.timelineUnchecked(projectId), evidence);
         sections = keepOnlyProven(sections, evidence);
@@ -604,6 +606,91 @@ public class ReportService {
             return null;
         }
         return ReportView.Section.builder().code("attribution").title("差评收成几类").claims(claims).build();
+    }
+
+    private static List<ReportView.Section> insertImprovements(
+            List<ReportView.Section> sections,
+            List<AspectAttribution> attrs,
+            List<Evidence> evidence,
+            long totalNeg
+    ) {
+        ReportView.Section improvements = improvementsSection(attrs, evidence, totalNeg);
+        if (improvements == null) {
+            return sections;
+        }
+        List<ReportView.Section> out = new ArrayList<>(sections.size() + 1);
+        boolean inserted = false;
+        for (ReportView.Section section : sections) {
+            out.add(section);
+            if (!inserted && "attribution".equals(section.getCode())) {
+                out.add(improvements);
+                inserted = true;
+            }
+        }
+        if (!inserted) {
+            for (int i = 0; i < out.size(); i++) {
+                if ("aspects".equals(out.get(i).getCode())) {
+                    out.add(i + 1, improvements);
+                    inserted = true;
+                    break;
+                }
+            }
+        }
+        if (!inserted) {
+            out.add(improvements);
+        }
+        return out;
+    }
+
+    private static ReportView.Section improvementsSection(
+            List<AspectAttribution> attrs,
+            List<Evidence> evidence,
+            long totalNeg
+    ) {
+        List<ImprovementComposer.Draft> drafts = ImprovementComposer.compose(attrs, totalNeg);
+        if (drafts.isEmpty()) {
+            return null;
+        }
+        Map<String, Long> evidenceByReviewAspect = new LinkedHashMap<>();
+        Map<Long, Long> evidenceByReview = new LinkedHashMap<>();
+        for (Evidence row : evidence) {
+            if (row.getReviewId() == null || row.getId() == null) {
+                continue;
+            }
+            evidenceByReview.putIfAbsent(row.getReviewId(), row.getId());
+            if (StringUtils.hasText(row.getAspectName())) {
+                evidenceByReviewAspect.putIfAbsent(row.getReviewId() + ":" + row.getAspectName().trim(), row.getId());
+            }
+        }
+        List<ReportView.Claim> claims = new ArrayList<>();
+        for (ImprovementComposer.Draft draft : drafts) {
+            List<Long> evidenceIds = new ArrayList<>();
+            if (draft.reviewIds() != null) {
+                for (Long reviewId : draft.reviewIds()) {
+                    Long evidenceId = evidenceByReviewAspect.get(reviewId + ":" + draft.aspect());
+                    if (evidenceId == null) {
+                        evidenceId = evidenceByReview.get(reviewId);
+                    }
+                    if (evidenceId != null && !evidenceIds.contains(evidenceId)) {
+                        evidenceIds.add(evidenceId);
+                    }
+                    if (evidenceIds.size() >= 3) {
+                        break;
+                    }
+                }
+            }
+            if (evidenceIds.isEmpty()) {
+                continue;
+            }
+            claims.add(ReportView.Claim.builder()
+                    .text(ImprovementComposer.claimText(draft))
+                    .evidenceIds(evidenceIds)
+                    .build());
+        }
+        if (claims.isEmpty()) {
+            return null;
+        }
+        return ReportView.Section.builder().code("improvements").title("改进项").claims(claims).build();
     }
 
     private static List<ReportView.Section> insertHitTeardown(

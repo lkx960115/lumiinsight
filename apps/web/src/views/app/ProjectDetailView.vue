@@ -117,6 +117,28 @@
       </div>
     </el-card>
 
+    <el-card v-if="(brief?.improvements || []).length" class="block">
+      <template #header>改进项</template>
+      <p class="muted">跟页头「洞察月份」联动。按差评归并排好优先级，可直接进排期。点「查看原评」核对原文。</p>
+      <div
+        v-for="item in brief.improvements"
+        :key="item.key"
+        class="report-claim"
+      >
+        <p>
+          <span class="improve-pri" :data-level="item.priority">【{{ item.priorityLabel }}】</span>
+          {{ item.aspect }} · {{ item.name }}（{{ item.count }} 条）
+        </p>
+        <p class="cell-note">问题：{{ item.problem }}</p>
+        <p class="cell-note">影响：{{ item.impact }}</p>
+        <p class="cell-note">建议：{{ item.action }}</p>
+        <p v-if="item.quote" class="brief-quote">「{{ item.quote }}」</p>
+        <div class="row-actions">
+          <el-button v-if="item.evidences?.length" text @click="openImprove(item)">查看原评</el-button>
+        </div>
+      </div>
+    </el-card>
+
     <el-card class="block">
       <template #header>舆情</template>
       <p class="muted">声量、突发和原话按月排在一起。当前洞察月会标出来。点一个月，上面换判断；点查看原评能回到当月原话。</p>
@@ -872,6 +894,11 @@ function evidenceMeta(item: { platform?: string; reviewTime?: string; sentiment?
 }
 
 function openAlert(item: { evidences?: any[] }) {
+  alertEvidences.value = item.evidences || []
+  alertDrawer.value = true
+}
+
+function openImprove(item: { evidences?: any[] }) {
   alertEvidences.value = item.evidences || []
   alertDrawer.value = true
 }

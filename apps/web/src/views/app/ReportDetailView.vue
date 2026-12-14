@@ -47,6 +47,7 @@
       <template #header>{{ section.title }}</template>
       <p v-if="section.code === 'brief'" class="muted">打开先看到的本月判断。有归并结果时是具体问题类，没有则按方面。每句都能查看原评。</p>
       <p v-if="section.code === 'attribution'" class="muted">模型把同一方面的差评收成几类。类别名为归纳，需核对原评；没有原评的句子不会出现。归并失败时本节不出现，报告其余部分照常。</p>
+      <p v-if="section.code === 'improvements'" class="muted">按归并后的问题排优先级：问题、影响面、建议动作都能点回原评。没有归并结果时本节不出现。</p>
       <p v-if="section.code === 'summary' || section.code === 'advice'" class="muted">按本项目原评写成。配了摘要模型时会改写成顾问口吻，没有依据的句子不会出现。</p>
       <p v-if="section.code === 'compete'" class="muted">按项目里的竞品名称和评论商品名对照。每个竞品单独一行，没有对应原评的不进表。下面按方面看谁负向更集中，再按月看谁在变差。每句都能查看原评。改完竞品后请重新生成本月洞察。</p>
       <p v-if="section.code === 'hit'" class="muted">选中的竞品按方面拆开：左边是它被夸的原话，右边是本品被差评打中的原话。没有原评的句子不会出现。</p>
@@ -109,7 +110,7 @@
         </el-table-column>
       </el-table>
       <div v-for="(claim, idx) in section.claims || []" :key="idx" class="report-claim">
-        <p>{{ claim.text }}</p>
+        <p :class="{ 'report-claim-multi': section.code === 'improvements' }">{{ claim.text }}</p>
         <div class="row-actions">
           <el-button v-if="(claim.evidenceIds || []).length" text @click="openClaim(claim)">查看原评</el-button>
         </div>
