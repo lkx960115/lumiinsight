@@ -134,7 +134,7 @@ function indexHtml() {
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>灯鉴 LumiInsight</title>
+    <title>产品洞察</title>
     ${css}
   </head>
   <body>
@@ -168,7 +168,7 @@ const server = http.createServer((req, res) => {
 })
 
 async function main() {
-  console.log('灯鉴前端：本机原生 esbuild/Vite 会卡住，改用 WASM 打包（第一次大约半分钟）...')
+  console.log('产品洞察前端：本机原生 esbuild/Vite 会卡住，改用 WASM 打包（第一次大约半分钟）...')
   await esbuild.initialize()
   await bundle()
   server.on('error', (err) => {

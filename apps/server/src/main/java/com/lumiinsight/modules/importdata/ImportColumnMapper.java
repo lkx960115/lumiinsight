@@ -126,10 +126,10 @@ final class ImportColumnMapper {
     static String missingContentMessage(String[] heads) {
         String preview = headerPreview(heads);
         if (!StringUtils.hasText(preview)) {
-            return "没有找到评论原文列。请用「原文」，或商家导出里的「评价内容」「评论内容」。也可下载灯鉴样例。";
+            return "没有找到评论原文列。请用「原文」，或商家导出里的「评价内容」「评论内容」。也可下载产品洞察样例。";
         }
         return "没有找到评论原文列。当前表头是：" + preview
-                + "。请把评价那一列改成「评价内容」或「评论内容」，也可下载灯鉴样例。";
+                + "。请把评价那一列改成「评价内容」或「评论内容」，也可下载产品洞察样例。";
     }
 
     static String missingPlatformMessage() {

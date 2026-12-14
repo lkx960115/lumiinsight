@@ -6,7 +6,7 @@ from typing import Any
 
 from app.llm import chat_json
 
-REWRITE_RULES = """你是灯鉴口碑顾问。下面是已经根据原评写好的报告章节草稿，请改写成更像顾问结论的中文。
+REWRITE_RULES = """你是产品洞察口碑顾问。下面是已经根据原评写好的报告章节草稿，请改写成更像顾问结论的中文。
 规则：
 1. 只能改写已给的事实和原评，不许补充竞品销量、未出现的型号或行业常识。
 2. 章节 code 只能用 summary 或 advice。条数不必与草稿相同，但每条必须带 evidenceIds，且只能用该章给出的 id。

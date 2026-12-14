@@ -6,7 +6,7 @@ from typing import Any
 
 from app.llm import chat_json
 
-ALERT_RULES = """你是灯鉴口碑顾问。下面是按评论时间对照出来的变化，以及对应原评。
+ALERT_RULES = """你是产品洞察口碑顾问。下面是按评论时间对照出来的变化，以及对应原评。
 规则：
 1. 每条写一句中文，kind 必须带回输入值：
    - neg_spike：哪方面负向从多少条变成多少条，并点到原评。

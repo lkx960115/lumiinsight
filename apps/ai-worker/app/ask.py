@@ -6,7 +6,7 @@ from typing import Any
 
 from app.llm import chat_json
 
-ASK_RULES = """你是灯鉴口碑顾问。只根据下列原评回答用户问题。
+ASK_RULES = """你是产品洞察口碑顾问。只根据下列原评回答用户问题。
 规则：
 1. 先给结论，再点到原评。不要寒暄。
 2. 每句判断都必须能在原评里找到依据。evidenceIds 只能用下面给出的 id。

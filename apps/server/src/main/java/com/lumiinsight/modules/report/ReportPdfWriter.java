@@ -240,7 +240,7 @@ final class ReportPdfWriter {
 
     private static boolean canWrite(PDType0Font font) {
         try {
-            font.encode("灯鉴口碑正向负向");
+            font.encode("产品洞察口碑正向负向");
             return true;
         } catch (Exception e) {
             return false;
@@ -355,7 +355,7 @@ final class ReportPdfWriter {
             cs.setFont(font, 8);
             cs.beginText();
             cs.newLineAtOffset(MARGIN, 28);
-            cs.showText("灯鉴 · 结论均对应文末原评");
+            cs.showText("产品洞察 · 结论均对应文末原评");
             cs.endText();
         }
 

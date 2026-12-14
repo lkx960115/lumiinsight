@@ -6,7 +6,7 @@
 
 | 项 | 值 |
 |----|-----|
-| 名称 | 灯鉴 LumiInsight |
+| 名称 | 对外：产品洞察；工程：灯鉴 LumiInsight（仓库/包名不改） |
 | 角色 | 灯具评论导入、清洗、ABSA、可溯源报告 |
 | 部署 | 先本地；Linux 后置 |
 | GitHub | 公开仓 `lkx960115/lumiinsight` |

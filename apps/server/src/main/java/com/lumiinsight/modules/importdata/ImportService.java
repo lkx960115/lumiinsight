@@ -195,7 +195,7 @@ public class ImportService {
             importJobMapper.updateById(job);
         } catch (Exception e) {
             job.setStatus("FAILED");
-            job.setMessage("导入失败。请确认是 Excel 或 CSV，并且有「评价内容」或「评论内容」列。也可下载灯鉴样例。");
+            job.setMessage("导入失败。请确认是 Excel 或 CSV，并且有「评价内容」或「评论内容」列。也可下载产品洞察样例。");
             importJobMapper.updateById(job);
         }
     }

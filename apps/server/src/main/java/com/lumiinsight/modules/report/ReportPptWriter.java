@@ -58,7 +58,7 @@ final class ReportPptWriter {
 
     private static void cover(XMLSlideShow ppt, ReportView report) {
         XSLFSlide slide = newSlide(ppt);
-        text(slide, new Rectangle(MARGIN, 150, CONTENT_W, 36), "灯鉴口碑报告", 16, MUTED, false);
+        text(slide, new Rectangle(MARGIN, 150, CONTENT_W, 36), "产品洞察口碑报告", 16, MUTED, false);
         text(slide, new Rectangle(MARGIN, 196, CONTENT_W, 72), nullToEmpty(report.getTitle()), 32, INK, true);
         List<String> meta = new ArrayList<>();
         if (StringUtils.hasText(report.getBrand())) {
@@ -181,7 +181,7 @@ final class ReportPptWriter {
         bar.setAnchor(new Rectangle(0, 0, 10, SLIDE_H));
         bar.setFillColor(ACCENT);
         bar.setLineColor(ACCENT);
-        text(slide, new Rectangle(MARGIN, 508, CONTENT_W, 20), "灯鉴 · 结论均对应文末原评", 11, MUTED, false);
+        text(slide, new Rectangle(MARGIN, 508, CONTENT_W, 20), "产品洞察 · 结论均对应文末原评", 11, MUTED, false);
         return slide;
     }
 

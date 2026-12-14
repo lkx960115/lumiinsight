@@ -2,7 +2,7 @@
   <el-container class="app-shell">
     <el-aside width="220px" class="app-aside">
       <div class="app-brand">
-        <strong>灯鉴</strong>
+        <strong>产品洞察</strong>
         <span>系统管理</span>
       </div>
       <el-menu :default-active="route.path" router>

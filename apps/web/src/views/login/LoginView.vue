@@ -2,7 +2,7 @@
   <div class="login-page">
     <ThemeSwitch variant="floating" />
     <div class="login-stage">
-      <p class="login-mark">灯鉴</p>
+      <p class="login-mark">产品洞察</p>
       <h1>登录工作台</h1>
       <p class="muted">用首次启动日志里的管理员账号进入。密码只打印一次，登录后请改成自己的密码。</p>
       <el-form class="login-form" label-position="top" @submit.prevent="onSubmit">
@@ -13,7 +13,7 @@
           <el-input v-model="password" type="password" size="large" show-password autocomplete="current-password" />
         </el-form-item>
         <el-button class="login-submit" type="primary" size="large" :loading="loading" native-type="submit">
-          进入灯鉴
+          进入产品洞察
         </el-button>
       </el-form>
     </div>

@@ -1,6 +1,6 @@
 # LumiInsight — Agent 入口
 
-本仓库是 **灯鉴 LumiInsight** 独立仓。动手前先读：
+本仓库是 **产品洞察** 独立仓（工程名灯鉴 LumiInsight，包名不改）。动手前先读：
 
 1. [`docs/ai/AI_START_HERE.md`](docs/ai/AI_START_HERE.md)
 2. [`docs/技术栈与架构说明书.md`](docs/技术栈与架构说明书.md)
