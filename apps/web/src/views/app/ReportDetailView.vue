@@ -7,7 +7,7 @@
       </div>
       <div class="page-actions">
         <el-button type="primary" @click="exportVisible = true">导出</el-button>
-        <el-button v-permission="'report:generate'" :disabled="busy" @click="regenerate">生成报告</el-button>
+        <el-button v-permission="'report:generate'" :disabled="busy" @click="regenerate">重新生成本月洞察</el-button>
         <el-button @click="router.push(`/app/projects/${report.projectId}`)">去项目</el-button>
         <el-button @click="router.push('/app/reports')">返回列表</el-button>
       </div>
@@ -48,7 +48,7 @@
       <p v-if="section.code === 'brief'" class="muted">打开先看到的本月判断。有归并结果时是具体问题类，没有则按方面。每句都能查看原评。</p>
       <p v-if="section.code === 'attribution'" class="muted">模型把同一方面的差评收成几类。类别名为归纳，需核对原评；没有原评的句子不会出现。归并失败时本节不出现，报告其余部分照常。</p>
       <p v-if="section.code === 'summary' || section.code === 'advice'" class="muted">按本项目原评写成。配了摘要模型时会改写成顾问口吻，没有依据的句子不会出现。</p>
-      <p v-if="section.code === 'compete'" class="muted">按项目里的竞品名称和评论商品名对照。每个竞品单独一行，没有对应原评的不进表。下面按方面看谁负向更集中，再按月看谁在变差。每句都能查看原评。改完竞品后请重新生成报告。</p>
+      <p v-if="section.code === 'compete'" class="muted">按项目里的竞品名称和评论商品名对照。每个竞品单独一行，没有对应原评的不进表。下面按方面看谁负向更集中，再按月看谁在变差。每句都能查看原评。改完竞品后请重新生成本月洞察。</p>
       <p v-if="section.code === 'hit'" class="muted">选中的竞品按方面拆开：左边是它被夸的原话，右边是本品被差评打中的原话。没有原评的句子不会出现。</p>
       <p v-if="section.code === 'mood'" class="muted">按月看声量和突发。突发月份挂着原话，不是只画升高的线。</p>
       <p v-if="section.code === 'ask'" class="muted">按现成问法对照本项目原评写成。没有足够原评的问题不会出现。右侧仍可现场再问。</p>
@@ -120,7 +120,7 @@
     </el-card>
     <el-card v-if="!hasCompete" class="block">
       <template #header>竞品对照</template>
-      <p class="muted">这份报告还没有竞品对照。在项目详情填写竞品，并导入带对应商品名的评论后，再点「生成报告」。</p>
+      <p class="muted">这份洞察还没有竞品对照。在项目详情填写竞品，并导入带对应商品名的评论后，再点「重新生成本月洞察」。</p>
       <div class="row-actions">
         <el-button text @click="router.push(`/app/projects/${report.projectId}`)">去项目</el-button>
       </div>
@@ -287,8 +287,10 @@ async function regenerate() {
   if (!report.value?.projectId || busy.value) return
   busy.value = true
   try {
-    const { data } = await http.post(`/projects/${report.value.projectId}/reports`)
-    ElMessage.success('已生成报告')
+    const { data } = await http.post(`/projects/${report.value.projectId}/reports`, null, {
+      params: report.value.periodYm ? { month: report.value.periodYm } : undefined,
+    })
+    ElMessage.success('已重新生成本月洞察')
     await router.replace(`/app/reports/${data.data.id}`)
     await load()
   } finally {

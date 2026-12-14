@@ -3,16 +3,18 @@
     <div class="page-head">
       <div>
         <h2>{{ project.name }}</h2>
-        <p class="muted">{{ project.brand }} {{ project.mainModel }} · {{ deliveryLabel(project.delivery) }} · 评论 {{ project.reviewCount }} 条{{ competitorNote }}</p>
+        <p class="muted">
+          {{ project.brand }} {{ project.mainModel }} · {{ deliveryLabel(project.delivery) }} · 评论 {{ project.reviewCount }} 条{{ competitorNote }}
+          <template v-if="latestReport && reportMonth"> · {{ formatMonth(reportMonth) }}洞察已生成，可打开</template>
+        </p>
       </div>
       <div class="page-actions">
         <el-button text @click="load">刷新</el-button>
         <el-select
           v-model="reportMonth"
-          clearable
           placeholder="洞察月份"
           style="width: 140px"
-          :disabled="busy"
+          :disabled="busy || !reportMonths.length"
           @change="onReportMonthChange"
         >
           <el-option v-for="m in reportMonths" :key="m" :label="formatMonth(m)" :value="m" />

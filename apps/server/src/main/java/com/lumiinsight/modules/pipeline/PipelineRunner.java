@@ -233,7 +233,7 @@ public class PipelineRunner {
             progress(job, "正在建立检索");
             String indexMsg = reviewIndexService.indexProject(job.getId(), job.getProjectId(), msg -> progress(job, msg));
             job.setStatus(JobStatus.REPORTING.name());
-            progress(job, "正在生成报告（第 1 / 3 步）");
+            progress(job, "正在生成本月洞察（第 1 / 3 步）");
             String reportMsg = reportService.generateAfterAnalyze(job.getProjectId(), job.getCreatedBy(), msg -> progress(job, msg));
             job.setStatus(JobStatus.READY.name());
             job.setMessage(analyzeMsg + "。" + indexMsg + "。" + reportMsg);
