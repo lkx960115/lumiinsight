@@ -104,9 +104,14 @@
                 </div>
               </template>
               <div v-else class="brief-fallback">
-                <p v-if="!briefClustered">本月还没归并。生成后会出现差评归并类和可排期改进项。</p>
-                <p v-else>还没有可排期的改进项。</p>
-                <el-button v-if="!briefClustered" text :disabled="busy || !reportMonth" @click="generateReport">生成本月洞察 →</el-button>
+                <p v-if="briefClustered">还没有可排期的改进项。</p>
+                <p v-else-if="latestReport">本月洞察已生成，但差评未收成可排期类（样本少或表述单一时常如此）。可打开洞察查看，或重新生成再试。</p>
+                <p v-else>本月还没归并。生成后会出现差评归并类和可排期改进项。</p>
+                <div v-if="!briefClustered && latestReport" class="row-actions">
+                  <el-button text @click="openInsight">打开洞察 →</el-button>
+                  <el-button text :disabled="busy || !reportMonth" @click="generateReport">重新生成</el-button>
+                </div>
+                <el-button v-else-if="!briefClustered" text :disabled="busy || !reportMonth" @click="generateReport">生成本月洞察 →</el-button>
               </div>
             </section>
 

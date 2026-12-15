@@ -107,13 +107,33 @@ class AttributeAspectsTest(unittest.TestCase):
         self.assertIn("不一致", row["reason"])
 
     def test_dedup_below_min_unique_is_unavailable(self):
-        """FR-07：模板化重复数据不产出空聚类。"""
+        """FR-07：总量够大但独特表述过少（模板刷评）不产出空聚类。"""
         vectors, _, _ = synth([("暗", 12)])
         texts = ["同一句太暗了"] * 12
         item = build_item("亮度", texts, vectors)
         row = attribute_aspects([item], None)["items"][0]
         self.assertTrue(row["unavailable"])
+        self.assertTrue(
+            "表述单一" in row["reason"] or "独特表述不足" in row["reason"],
+            row["reason"],
+        )
+
+    def test_template_spam_with_few_unique_is_unavailable(self):
+        """FR-07：总量 ≥10 且独特表述不足 10（少量模板句刷评）。"""
+        vectors, _, _ = synth([("暗", 12)])
+        texts = (["太暗了挡不住"] * 7) + (["夜里刺眼睡不着"] * 5)
+        item = build_item("亮度", texts, vectors)
+        row = attribute_aspects([item], None)["items"][0]
+        self.assertTrue(row["unavailable"])
         self.assertIn("表述单一", row["reason"])
+
+    def test_small_diverse_sample_still_clusters(self):
+        """小样本但有若干独特表述时仍聚类（demo 月度洞察不能整月 unavailable）。"""
+        vectors, _, texts = synth([("暗", 2), ("刺眼", 2)])
+        item = build_item("亮度", texts, vectors)
+        row = attribute_aspects([item], None)["items"][0]
+        self.assertFalse(row.get("unavailable"), row.get("reason"))
+        self.assertTrue(row["clusters"])
 
     def test_dedup_keeps_original_count(self):
         """FR-08：去重后聚类，但条数按原始条数回显。"""

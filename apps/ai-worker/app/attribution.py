@@ -4,7 +4,7 @@
 - FR-11：聚类必须在方面内执行。入参按方面分组，结构上杜绝跨方面聚类。
 - FR-12：阈值 τ = μ + 0.4σ（组内成对相似度均值 + α 倍标准差）。
        实测真实 embedding 存在「基线抬升」，Otsu 与固定阈值均失效。
-- FR-07：去重后独特表述 <10 条不做归因（防止模板化数据产出空聚类）。
+- FR-07：总量 ≥10 且去重后独特表述 <10 不做归因（防模板刷评空聚类）；小样本有 ≥2 条独特表述仍聚类。
 - FR-08：聚类用去重后的表述，条数按原始条数回显。
 - FR-09：单簇占比 <5% 视为碎片并合并；簇数 >8 或碎片度 >3 判定不可用。
 - RK-07：无向量时直接不可用，**禁止**退化为字面聚类（碎片比不做更有害）。
@@ -112,9 +112,12 @@ def _attribute_one(aspect: str, reviews: list[dict[str, Any]],
         seen.add(content)
         uniq.append((rid, content, vector))
 
-    # FR-07：独特表述太少说明是模板化数据，聚类无意义
-    if len(uniq) < MIN_UNIQUE:
-        return {"unavailable": True, "reason": "表述单一（独特表述 %s 条，需 ≥%s），本期不做归因" % (len(uniq), MIN_UNIQUE)}
+    # FR-07：防模板刷评——总量够大但独特表述过少才拦截；小样本有 ≥2 条独特表述仍做聚类
+    if len(uniq) < 2:
+        return {"unavailable": True, "reason": "独特表述不足 2 条，本期不做归因"}
+    if len(pairs) >= MIN_UNIQUE and len(uniq) < MIN_UNIQUE:
+        return {"unavailable": True, "reason": "表述单一（%s 条里独特表述仅 %s，需 ≥%s），本期不做归因"
+                % (len(pairs), len(uniq), MIN_UNIQUE)}
 
     matrix = similarity_matrix([item[2] for item in uniq])
     threshold = relative_threshold(matrix, alpha)

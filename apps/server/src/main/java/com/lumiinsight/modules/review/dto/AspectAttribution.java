@@ -1,12 +1,16 @@
 package com.lumiinsight.modules.review.dto;
 
+import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.List;
 
 @Data
 @Builder
+@NoArgsConstructor
+@AllArgsConstructor
 public class AspectAttribution {
     private String aspect;
     private boolean unavailable;
@@ -16,6 +20,8 @@ public class AspectAttribution {
 
     @Data
     @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class Cluster {
         private String groupId;
         private String name;
