@@ -340,7 +340,7 @@
 
     <el-card class="block">
       <template #header>评论概览</template>
-      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月；按月情感仍是全量走势，当前月描边标出，点某一月可切换洞察月份。点方面条可看对应原评。</p>
+      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月。按月只展示有声量的月份，点月份切换洞察月；点方面条可看对应原评。</p>
       <OverviewCharts
         :overview="overview"
         :selected-month="reportMonth"
