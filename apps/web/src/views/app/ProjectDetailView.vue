@@ -51,7 +51,7 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">打开先看这一屏。点问题或预警 / 爆品 / 突发，标题和原话跟着换，评论也会筛到对应方面。</p>
+      <p class="muted">打开先看这一屏。灯具包可拖转三维灯具并点部位；也可点问题或预警 / 爆品 / 突发。标题和原话跟着换，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <div class="brief-dash">
@@ -70,8 +70,33 @@
                 </div>
               </div>
             </div>
-            <div class="brief-dash-main">
-              <div class="brief-rank">
+            <div class="brief-dash-main" :class="{ 'has-lamp': showLampHotspot }">
+              <div v-if="showLampHotspot" class="brief-lamp-pair">
+                <LampHotspot
+                  :issues="brief?.issues || []"
+                  :active-key="briefKey || picked?.key"
+                  :active-aspect="picked?.aspect"
+                  @pick="pickBrief"
+                />
+                <div class="brief-rank">
+                  <button
+                    v-for="item in brief?.issues || []"
+                    :key="item.key"
+                    type="button"
+                    class="brief-issue"
+                    :class="{ 'is-on': issueCardOn(item) }"
+                    @click="pickBrief(item)"
+                  >
+                    <b>{{ item.name }}</b>
+                    <div class="brief-track" aria-hidden="true">
+                      <i :style="{ width: issueBarWidth(item.count) }" />
+                    </div>
+                    <em>{{ item.count }}</em>
+                  </button>
+                  <p v-if="!(brief?.issues || []).length" class="muted">还没有成类的问题。请先清洗并分析，或生成本月洞察做归并。</p>
+                </div>
+              </div>
+              <div v-else class="brief-rank">
                 <button
                   v-for="item in brief?.issues || []"
                   :key="item.key"
@@ -527,6 +552,7 @@ import { ElMessage } from 'element-plus'
 import type { UploadRequestOptions } from 'element-plus'
 import http from '@/api/http'
 import OverviewCharts from './OverviewCharts.vue'
+import LampHotspot from '@/components/LampHotspot.vue'
 import { setInsightMonth } from '@/utils/insightContext'
 import { deliveryLabel, formatClock, formatDateTime, formatMonth, friendlyMessage, importRemark, isRunningStatus, jobStatusLabel, jobTypeLabel, pipelineRemark, platformLabel, sentimentLabel } from '@/utils/labels'
 
@@ -655,6 +681,11 @@ const briefWhen = computed(() => {
   if (row.monthLabel) parts.push(row.monthLabel)
   parts.push('声量 ' + (row.counted || 0))
   return parts.join(' · ')
+})
+const showLampHotspot = computed(() => {
+  const packs = project.value?.delivery?.packs
+  if (!packs || !packs.length) return true
+  return packs.includes('lighting')
 })
 const issueMax = computed(() => {
   const rows = brief.value?.issues || []

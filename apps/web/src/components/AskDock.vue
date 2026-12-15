@@ -1,56 +1,59 @@
 <template>
   <div v-if="visible" class="ask-dock">
-    <button v-show="!open" class="ask-rail" type="button" @click="open = true">问原评</button>
-    <aside v-if="open" class="ask-panel" role="dialog" aria-labelledby="ask-title">
-      <header class="ask-head">
-        <div>
-          <h3 id="ask-title">问原评</h3>
-          <p>{{ askHint }}</p>
-        </div>
-        <button class="ask-close" type="button" aria-label="收起" @click="open = false">收起</button>
-      </header>
-      <div class="ask-presets">
-        <button
-          v-for="item in presets"
-          :key="item"
-          class="ask-chip"
-          type="button"
-          :disabled="busy"
-          @click="ask(item)"
-        >
-          {{ item }}
-        </button>
-      </div>
-      <div ref="threadEl" class="ask-thread">
-        <p v-if="!messages.length" class="ask-empty">还没有问过。点上面的现成问法，或自己问亮度、外观、频闪。回答下面可以核对原文。</p>
-        <article v-for="(item, idx) in messages" :key="idx" class="ask-turn" :class="'is-' + item.role">
-          <p class="ask-bubble">{{ item.text }}</p>
-          <div v-if="item.role === 'assistant' && item.evidences?.length" class="ask-evidence">
-            <button class="ask-evidence-toggle" type="button" @click="item.showEvidence = !item.showEvidence">
-              {{ item.showEvidence ? '收起原评' : '查看原评' }}
-            </button>
-            <div v-if="item.showEvidence" class="ask-quotes">
-              <blockquote v-for="row in item.evidences" :key="row.id">
-                <cite>{{ platformLabel(row.platform) }} · {{ formatDateTime(row.reviewTime) }} · {{ sentimentLabel(row.sentiment) }}{{ row.aspectName ? ' · ' + row.aspectName : '' }}</cite>
-                <p>{{ row.content || row.quote || '—' }}</p>
-              </blockquote>
-            </div>
+    <Transition name="ask-rail">
+      <button v-show="!open" class="ask-rail" type="button" @click="open = true">问原评</button>
+    </Transition>
+    <Transition name="ask-panel">
+      <aside v-if="open" class="ask-panel" role="dialog" aria-labelledby="ask-title">
+        <header class="ask-head">
+          <div>
+            <h3 id="ask-title">问原评</h3>
+            <p>{{ askHint }}</p>
           </div>
-        </article>
-        <p v-if="busy" class="ask-wait">正在对照原评…</p>
-      </div>
-      <form class="ask-composer" @submit.prevent="ask(draft)">
-        <textarea
-          v-model="draft"
-          rows="2"
-          maxlength="200"
-          placeholder="例如：安装最常被吐槽的是什么？"
-          :disabled="busy"
-          @keydown.enter.exact.prevent="ask(draft)"
-        />
-        <button class="ask-send" type="submit" :disabled="busy || !draft.trim()">提问</button>
-      </form>
-    </aside>
+          <button class="ask-close" type="button" aria-label="收起" @click="open = false">收起</button>
+        </header>
+        <div class="ask-presets">
+          <button
+            v-for="item in presets"
+            :key="item"
+            class="ask-chip"
+            type="button"
+            :disabled="busy"
+            @click="ask(item)"
+          >
+            {{ item }}
+          </button>
+        </div>
+        <div ref="threadEl" class="ask-thread">
+          <p v-if="!messages.length" class="ask-empty">还没有问过。点上面的现成问法，或自己问亮度、外观、频闪。回答下面可以核对原文。</p>
+          <article v-for="(item, idx) in messages" :key="idx" class="ask-turn" :class="'is-' + item.role">
+            <p class="ask-bubble">{{ item.text }}</p>
+            <div v-if="item.role === 'assistant' && item.evidences?.length" class="ask-evidence">
+              <button class="ask-evidence-toggle" type="button" @click="item.showEvidence = !item.showEvidence">
+                {{ item.showEvidence ? '收起原评' : '查看原评' }}
+              </button>
+              <div v-if="item.showEvidence" class="ask-quotes">
+                <blockquote v-for="row in item.evidences" :key="row.id">
+                  <cite>{{ platformLabel(row.platform) }} · {{ formatDateTime(row.reviewTime) }} · {{ sentimentLabel(row.sentiment) }}{{ row.aspectName ? ' · ' + row.aspectName : '' }}</cite>
+                  <p>{{ row.content || row.quote || '—' }}</p>
+                </blockquote>
+              </div>
+            </div>
+          </article>
+          <p v-if="busy" class="ask-wait">正在对照原评…</p>
+        </div>
+        <form class="ask-composer" @submit.prevent="ask(draft)">
+          <textarea
+            v-model="draft"
+            rows="2"
+            maxlength="200"
+            placeholder="例如：安装最常被吐槽的是什么？（回车提问）"
+            :disabled="busy"
+            @keydown.enter.exact.prevent="ask(draft)"
+          />
+        </form>
+      </aside>
+    </Transition>
   </div>
 </template>
 
