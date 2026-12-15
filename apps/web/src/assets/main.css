@@ -887,6 +887,114 @@ h2 {
   grid-column: 1 / -1;
 }
 
+/* 首屏决策链：结论 → 证据 → 动作 */
+.brief-step {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+
+.brief-step:last-of-type {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.brief-step-tag {
+  margin: 0 0 12px;
+  color: var(--ink-soft);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.brief-issue-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.brief-reason {
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brief-sig-title {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.brief-fallback {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.brief-fallback p {
+  margin: 0 0 4px;
+}
+
+.brief-empty-action {
+  margin: 0;
+}
+
+.brief-burst {
+  color: var(--neg);
+  font-size: 13px;
+}
+
+/* 舆情：按月走势条，点月份只换上方判断 */
+.mood-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.mood-point {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mood-point.is-on {
+  border-color: var(--line-strong);
+  background: var(--bg);
+}
+
+.mood-point-label {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.mood-point-num {
+  color: var(--ink-soft);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mood-point .cell-note {
+  margin: 0;
+}
+
 @media (max-width: 960px) {
   .brief-dash-main.has-lamp {
     grid-template-columns: 1fr;

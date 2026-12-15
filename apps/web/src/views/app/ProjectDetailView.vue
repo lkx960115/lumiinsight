@@ -21,17 +21,31 @@
           <el-option v-for="m in reportMonths" :key="m" :label="formatMonth(m)" :value="m" />
         </el-select>
         <el-button
+          v-if="latestReport && reportMonth"
+          type="primary"
+          :disabled="busy"
+          @click="openInsight"
+        >打开洞察</el-button>
+        <el-button
+          v-else
           v-permission="'report:generate'"
+          type="primary"
           :disabled="busy || !reportMonths.length || !reportMonth"
           @click="generateReport"
-        >
-          生成本月洞察
-        </el-button>
-        <el-button text :disabled="!reportMonth" @click="openInsight">打开洞察</el-button>
-        <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerClean">仅清洗</el-button>
-        <el-button v-permission="'pipeline:execute'" :disabled="busy" @click="triggerAnalyze">仅分析</el-button>
-        <el-button v-permission="'pipeline:execute'" type="primary" :disabled="busy" @click="triggerRun">清洗并分析</el-button>
-        <el-button @click="router.push('/app/projects')">返回列表</el-button>
+        >生成本月洞察</el-button>
+        <el-button v-if="latestReport && reportMonth" v-permission="'report:generate'" text :disabled="busy" @click="generateReport">重新生成</el-button>
+        <el-button v-else text :disabled="!reportMonth" @click="openInsight">打开洞察</el-button>
+        <el-dropdown @command="onMoreCommand">
+          <el-button text>更多</el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item v-permission="'pipeline:execute'" command="clean">仅清洗</el-dropdown-item>
+              <el-dropdown-item v-permission="'pipeline:execute'" command="analyze">仅分析</el-dropdown-item>
+              <el-dropdown-item v-permission="'pipeline:execute'" command="run">清洗并分析</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+        <el-button text @click="router.push('/app/projects')">返回列表</el-button>
       </div>
     </div>
 
@@ -51,34 +65,66 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">打开先看这一屏。灯具包可拖转三维灯具并点部位；也可点问题或预警 / 爆品 / 突发。标题和原话跟着换，评论也会筛到对应方面。</p>
+      <p class="muted">打开先看这一屏：先判断本月改哪一类，再看依据和能排期的动作。灯具包可拖转三维灯具并点部位；点问题或信号会换主标题、原话与证据，评论也会筛到对应方面。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <div class="brief-dash">
-            <div class="brief-dash-top">
-              <div class="brief-dash-lead">
-                <p class="brief-kicker">{{ briefWhen }}</p>
-                <h3 class="brief-hero">{{ picked.title }}</h3>
-                <p v-if="picked.quote" class="brief-hero-quote">「{{ picked.quote }}」</p>
-                <p v-else class="muted">这条还没有原话。</p>
-              </div>
-              <div class="brief-gauge" :style="{ '--pct': brief?.negPercent ?? 0 }">
-                <div class="brief-gauge-ring" aria-hidden="true" />
-                <div class="brief-gauge-num">
-                  <strong>{{ brief?.negPercent ?? 0 }}<small>%</small></strong>
-                  <span>负向占比</span>
+            <section class="brief-step">
+              <p class="brief-step-tag">① 本月结论</p>
+              <div class="brief-dash-top">
+                <div class="brief-dash-lead">
+                  <h3 class="brief-hero">{{ heroTitle }}</h3>
+                  <p class="brief-kicker">{{ briefWhen }}</p>
+                  <p v-if="picked.quote" class="brief-hero-quote">代表原话「{{ picked.quote }}」</p>
+                  <p v-else class="muted">这条还没有可挂的原评。</p>
+                  <div class="row-actions">
+                    <el-button text :disabled="!hasEvidence(picked)" @click="openPickEvidence(picked)">查看原评</el-button>
+                    <span class="cell-note">{{ pickedLabel }}</span>
+                  </div>
+                  <p class="cell-note">{{ briefModeNote }}</p>
+                </div>
+                <div class="brief-gauge" :style="{ '--pct': brief?.negPercent ?? 0 }">
+                  <div class="brief-gauge-ring" aria-hidden="true" />
+                  <div class="brief-gauge-num">
+                    <strong>{{ brief?.negPercent ?? 0 }}<small>%</small></strong>
+                    <span>负向占比</span>
+                  </div>
                 </div>
               </div>
-            </div>
-            <div class="brief-dash-main" :class="{ 'has-lamp': showLampHotspot }">
-              <div v-if="showLampHotspot" class="brief-lamp-pair">
-                <LampHotspot
-                  :issues="brief?.issues || []"
-                  :active-key="briefKey || picked?.key"
-                  :active-aspect="picked?.aspect"
-                  @pick="pickBrief"
-                />
-                <div class="brief-rank">
+            </section>
+
+            <section class="brief-step">
+              <p class="brief-step-tag">② 为什么 · {{ briefModeLabel }}</p>
+              <div class="brief-dash-main" :class="{ 'has-lamp': showLampHotspot }">
+                <div v-if="showLampHotspot" class="brief-lamp-pair">
+                  <LampHotspot
+                    :issues="brief?.issues || []"
+                    :active-key="briefKey || picked?.key"
+                    :active-aspect="picked?.aspect"
+                    @pick="pickBrief"
+                  />
+                  <div class="brief-rank">
+                    <button
+                      v-for="item in brief?.issues || []"
+                      :key="item.key"
+                      type="button"
+                      class="brief-issue"
+                      :class="{ 'is-on': issueCardOn(item) }"
+                      @click="pickBrief(item)"
+                    >
+                      <b>{{ item.name }}</b>
+                      <div class="brief-issue-body">
+                        <div class="brief-track" aria-hidden="true">
+                          <i :style="{ width: issueBarWidth(item.count) }" />
+                        </div>
+                        <span v-if="item.reason" class="brief-reason">{{ item.reason }}</span>
+                      </div>
+                      <em>{{ item.count }} 条</em>
+                    </button>
+                    <p v-if="!(brief?.issues || []).length" class="muted">还没有成类的问题。请先清洗并分析，或生成本月洞察做归并。</p>
+                  </div>
+                </div>
+                <div v-else class="brief-rank">
                   <button
                     v-for="item in brief?.issues || []"
                     :key="item.key"
@@ -88,124 +134,127 @@
                     @click="pickBrief(item)"
                   >
                     <b>{{ item.name }}</b>
-                    <div class="brief-track" aria-hidden="true">
-                      <i :style="{ width: issueBarWidth(item.count) }" />
+                    <div class="brief-issue-body">
+                      <div class="brief-track" aria-hidden="true">
+                        <i :style="{ width: issueBarWidth(item.count) }" />
+                      </div>
+                      <span v-if="item.reason" class="brief-reason">{{ item.reason }}</span>
                     </div>
-                    <em>{{ item.count }}</em>
+                    <em>{{ item.count }} 条</em>
                   </button>
                   <p v-if="!(brief?.issues || []).length" class="muted">还没有成类的问题。请先清洗并分析，或生成本月洞察做归并。</p>
                 </div>
-              </div>
-              <div v-else class="brief-rank">
-                <button
-                  v-for="item in brief?.issues || []"
-                  :key="item.key"
-                  type="button"
-                  class="brief-issue"
-                  :class="{ 'is-on': issueCardOn(item) }"
-                  @click="pickBrief(item)"
-                >
-                  <b>{{ item.name }}</b>
-                  <div class="brief-track" aria-hidden="true">
-                    <i :style="{ width: issueBarWidth(item.count) }" />
-                  </div>
-                  <em>{{ item.count }}</em>
-                </button>
-                <p v-if="!(brief?.issues || []).length" class="muted">还没有成类的问题。请先清洗并分析，或生成本月洞察做归并。</p>
-              </div>
-              <div class="brief-sigs">
-                <button
-                  v-for="item in brief?.signals || []"
-                  :key="item.key"
-                  type="button"
-                  class="brief-sig"
-                  :class="{ 'is-on': item.key === briefKey }"
-                  @click="pickBrief(item)"
-                >
-                  <span class="brief-sig-tag">{{ item.name }}</span>
-                  <strong>{{ item.title }}</strong>
-                </button>
-              </div>
-            </div>
-            <div v-if="(brief?.platforms || []).length" class="brief-plats">
-              <div v-for="item in brief.platforms" :key="item.platform" class="brief-plat">
-                <span>{{ platformLabel(item.platform) }}</span>
-                <strong>{{ item.count }}</strong>
-                <div class="brief-track" aria-hidden="true">
-                  <i :style="{ width: platformBarWidth(item.count) }" />
+                <div class="brief-sigs">
+                  <button
+                    v-for="item in brief?.signals || []"
+                    :key="item.key"
+                    type="button"
+                    class="brief-sig"
+                    :class="{ 'is-on': item.key === briefKey }"
+                    @click="pickBrief(item)"
+                  >
+                    <span class="brief-sig-tag">{{ item.name }} · 换视角</span>
+                    <strong class="brief-sig-title" :title="item.title">{{ signalShort(item.title) }}</strong>
+                  </button>
                 </div>
               </div>
-            </div>
+              <div v-if="(brief?.platforms || []).length" class="brief-plats">
+                <div v-for="item in brief.platforms" :key="item.platform" class="brief-plat">
+                  <span>{{ platformLabel(item.platform) }}</span>
+                  <strong>{{ item.count }}</strong>
+                  <div class="brief-track" aria-hidden="true">
+                    <i :style="{ width: platformBarWidth(item.count) }" />
+                  </div>
+                </div>
+              </div>
+              <div v-if="!briefClustered" class="brief-fallback">
+                <p>本月还没归并，当前按方面统计（词典口径）。生成后会看到：差评收成几类具体问题、每类的原评，以及可排期的改进项。</p>
+                <el-button text :disabled="busy || !reportMonth" @click="generateReport">生成本月洞察 →</el-button>
+              </div>
+            </section>
+
+            <section v-if="(brief?.improvements || []).length" class="brief-step">
+              <p class="brief-step-tag">③ 所以呢 · 可排期的改进项</p>
+              <div v-for="item in brief.improvements.slice(0, 3)" :key="item.key" class="report-claim">
+                <p>
+                  <span class="improve-pri" :data-level="item.priority">【{{ item.priorityLabel }}】</span>
+                  {{ item.aspect }} · {{ item.name }}（{{ item.count }} 条）
+                </p>
+                <p class="cell-note">问题：{{ item.problem }}</p>
+                <p class="cell-note">影响：{{ item.impact }}</p>
+                <p class="cell-note">建议：{{ item.action }}</p>
+                <div class="row-actions">
+                  <el-button v-if="item.evidences?.length" text @click="openImprove(item)">查看原评</el-button>
+                </div>
+              </div>
+            </section>
+            <p v-else class="muted brief-empty-action">生成本月洞察后，这里会出现可排期的改进项。</p>
           </div>
         </template>
         <p v-else-if="!briefLoading" class="muted">还没有能改品的判断。请先同步评价并完成清洗并分析。</p>
       </div>
     </el-card>
 
-    <el-card v-if="(brief?.improvements || []).length" class="block">
-      <template #header>改进项</template>
-      <p class="muted">跟页头「洞察月份」联动。按差评归并排好优先级，可直接进排期。点「查看原评」核对原文。</p>
-      <div
-        v-for="item in brief.improvements"
-        :key="item.key"
-        class="report-claim"
-      >
-        <p>
-          <span class="improve-pri" :data-level="item.priority">【{{ item.priorityLabel }}】</span>
-          {{ item.aspect }} · {{ item.name }}（{{ item.count }} 条）
-        </p>
-        <p class="cell-note">问题：{{ item.problem }}</p>
-        <p class="cell-note">影响：{{ item.impact }}</p>
-        <p class="cell-note">建议：{{ item.action }}</p>
-        <p v-if="item.quote" class="brief-quote">「{{ item.quote }}」</p>
-        <div class="row-actions">
-          <el-button v-if="item.evidences?.length" text @click="openImprove(item)">查看原评</el-button>
-        </div>
-      </div>
-    </el-card>
-
     <el-card class="block">
       <template #header>舆情</template>
-      <p class="muted">声量、突发和原话按月排在一起。当前洞察月会标出来。点一个月，上面换判断；点查看原评能回到当月原话。</p>
+      <p class="muted">按月看声量与突发。点某个月，上面的本月判断会跟着换；点「查看原评」可回到当月原话。明细收在下面，不重复上面的结论。</p>
       <div v-loading="moodLoading">
         <template v-if="moodPoint">
-          <h3 class="brief-title">{{ moodPoint.title }}</h3>
-          <p v-if="moodPoint.quote" class="brief-quote">「{{ moodPoint.quote }}」</p>
-          <p v-else class="muted">这个月还没有可挂的差评原话。</p>
-          <p class="muted">声量 {{ moodPoint.volume }} · 负向 {{ moodPoint.neg }}{{ moodPoint.burst ? ' · 突发' : '' }}</p>
-          <el-table
-            :data="mood?.points || []"
-            class="mt"
-            highlight-current-row
-            empty-text="还没有带时间的评论。同步或导入后再看。"
-            @row-click="pickMood"
-          >
-            <el-table-column label="月份" min-width="110">
-              <template #default="{ row }">
-                {{ row.label }}
-                <p v-if="row.key === moodKey" class="cell-note">当前洞察月</p>
-              </template>
-            </el-table-column>
-            <el-table-column label="声量" width="88">
-              <template #default="{ row }">{{ row.volume }}</template>
-            </el-table-column>
-            <el-table-column label="负向" width="88">
-              <template #default="{ row }">{{ row.neg }}</template>
-            </el-table-column>
-            <el-table-column label="这一段" min-width="220">
-              <template #default="{ row }">
-                {{ row.title }}
-                <p v-if="row.burst" class="cell-note">突发</p>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="110">
-              <template #default="{ row }">
-                <div class="row-actions">
-                  <el-button text :disabled="!(row.quotes && row.quotes.length)" @click.stop="openMood(row)">查看原评</el-button>
-                </div>
-              </template>
-            </el-table-column>
-          </el-table>
+          <div class="mood-strip">
+            <button
+              v-for="row in mood?.points || []"
+              :key="row.key"
+              type="button"
+              class="mood-point"
+              :class="{ 'is-on': row.key === moodKey }"
+              @click="pickMood(row)"
+            >
+              <span class="mood-point-label">{{ row.label }}</span>
+              <div class="brief-track" aria-hidden="true">
+                <i :style="{ width: moodBarWidth(row.volume) }" />
+              </div>
+              <span class="mood-point-num">声量 {{ row.volume }} · 负向 {{ row.neg }}</span>
+              <span v-if="row.burst" class="cell-note">突发</span>
+              <span v-if="row.key === moodKey" class="cell-note">当前洞察月</span>
+            </button>
+          </div>
+          <el-collapse v-model="moodOpen" class="mt">
+            <el-collapse-item title="按月明细" name="detail">
+              <el-table
+                v-if="moodOpen.includes('detail')"
+                :data="mood?.points || []"
+                highlight-current-row
+                empty-text="还没有带时间的评论。同步或导入后再看。"
+                @row-click="pickMood"
+              >
+                <el-table-column label="月份" min-width="110">
+                  <template #default="{ row }">
+                    {{ row.label }}
+                    <p v-if="row.key === moodKey" class="cell-note">当前洞察月</p>
+                  </template>
+                </el-table-column>
+                <el-table-column label="声量" width="88">
+                  <template #default="{ row }">{{ row.volume }}</template>
+                </el-table-column>
+                <el-table-column label="负向" width="88">
+                  <template #default="{ row }">{{ row.neg }}</template>
+                </el-table-column>
+                <el-table-column label="变化" min-width="120">
+                  <template #default="{ row }">
+                    <span v-if="row.burst" class="brief-burst">突发</span>
+                    <span v-else class="muted">平稳</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="110">
+                  <template #default="{ row }">
+                    <div class="row-actions">
+                      <el-button text :disabled="!(row.quotes && row.quotes.length)" @click.stop="openMood(row)">查看原评</el-button>
+                    </div>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </el-collapse-item>
+          </el-collapse>
         </template>
         <p v-else-if="!moodLoading" class="muted">{{ mood?.message || '还没有舆情可看。请先同步评价并完成清洗并分析。' }}</p>
       </div>
@@ -301,7 +350,7 @@
         <el-upload :show-file-list="false" :http-request="upload" accept=".xlsx,.xls,.csv">
           <el-button v-permission="'import:execute'" text>导入文件</el-button>
         </el-upload>
-        <el-button v-permission="'import:execute'" type="primary" :disabled="busy" @click="syncAll">同步各平台</el-button>
+        <el-button v-permission="'import:execute'" :disabled="busy" @click="syncAll">同步各平台</el-button>
       </div>
       <el-table :data="shops" class="mt" empty-text="还没有店铺。保存项目后再回来。">
         <el-table-column label="平台" min-width="88">
@@ -590,6 +639,7 @@ const hitRival = ref('')
 const mood = ref<any>(null)
 const moodLoading = ref(false)
 const moodKey = ref('')
+const moodOpen = ref<string[]>([])
 const alertDrawer = ref(false)
 const alertEvidences = ref<any[]>([])
 const editVisible = ref(false)
@@ -674,12 +724,34 @@ const briefPicks = computed(() => {
   return [...issues, ...signals]
 })
 const picked = computed(() => briefPicks.value.find((item) => item.key === briefKey.value) || briefPicks.value[0] || null)
+const heroTitle = computed(() => {
+  const title = String(picked.value?.title || '').trim()
+  if (title) return title
+  return String(brief.value?.headline || '').trim() || '本月还没有能改品的判断'
+})
+const briefClustered = computed(() => {
+  if (brief.value?.mode) return String(brief.value.mode) === 'clustered'
+  return (brief.value?.issues || []).some((row: any) => row.kind === 'cluster')
+})
+const briefModeLabel = computed(() => briefClustered.value
+  ? '差评归并 ' + (brief.value?.issues || []).length + ' 类'
+  : '按方面统计')
+const briefModeNote = computed(() => briefClustered.value
+  ? '差评归并为模型归纳，需核对原评；每类挂至少两条原评。'
+  : '结论口径：按方面统计，未做模型归并。')
+const pickedLabel = computed(() => {
+  const row = picked.value
+  if (!row) return ''
+  return '当前：' + (row.name || '提示')
+})
 const briefWhen = computed(() => {
   const row = brief.value
   if (!row) return ''
   const parts = []
   if (row.monthLabel) parts.push(row.monthLabel)
-  parts.push('声量 ' + (row.counted || 0))
+  parts.push('有效评论 ' + (row.counted || 0) + ' 条')
+  parts.push('负向占比 ' + (row.negPercent ?? 0) + '%')
+  parts.push('问题 ' + (row.issues || []).length + ' 类')
   return parts.join(' · ')
 })
 const showLampHotspot = computed(() => {
@@ -705,6 +777,19 @@ const platformMax = computed(() => {
   }
   return Math.max(1, max)
 })
+const moodMax = computed(() => {
+  const rows = mood.value?.points || []
+  let max = 0
+  for (const row of rows) {
+    const n = Number(row.volume) || 0
+    if (n > max) max = n
+  }
+  return Math.max(1, max)
+})
+function moodBarWidth(volume: number) {
+  const n = Number(volume) || 0
+  return Math.max(8, Math.round((n / moodMax.value) * 100)) + '%'
+}
 const moodPoint = computed(() => {
   const points = mood.value?.points || []
   return points.find((item: { key: string }) => item.key === moodKey.value) || points[0] || null
@@ -753,6 +838,39 @@ function reviewQueryParams() {
     month: month.value || undefined,
     party: party.value || undefined,
   }
+}
+
+function signalShort(title: string) {
+  const text = String(title || '').trim()
+  return text.length > 16 ? text.slice(0, 16) + '…' : text
+}
+
+function hasEvidence(item: any) {
+  return Boolean(item?.evidences?.length || item?.quote)
+}
+
+function openPickEvidence(item: any) {
+  if (item?.evidences?.length) {
+    alertEvidences.value = item.evidences
+  } else if (item?.quote) {
+    alertEvidences.value = [{
+      id: item.reviewId ?? item.key,
+      reviewId: item.reviewId,
+      aspectName: item.aspect,
+      sentiment: 'neg',
+      quote: item.quote,
+      content: item.quote,
+    }]
+  } else {
+    alertEvidences.value = []
+  }
+  alertDrawer.value = true
+}
+
+function onMoreCommand(cmd: string) {
+  if (cmd === 'clean') triggerClean()
+  else if (cmd === 'analyze') triggerAnalyze()
+  else if (cmd === 'run') triggerRun()
 }
 
 function pickBrief(item: { key: string; aspect?: string }) {

@@ -119,6 +119,7 @@ public class BriefService {
         }
         Map<String, long[]> aspectNeg = new HashMap<>();
         Map<String, Review> aspectQuote = new HashMap<>();
+        Map<String, List<Long>> aspectNegIds = new HashMap<>();
         Map<String, Map<YearMonth, Long>> aspectMonthNeg = new HashMap<>();
         if (!byId.isEmpty()) {
             List<ReviewAspect> rows = reviewAspectMapper.selectList(
@@ -141,6 +142,7 @@ public class BriefService {
                     continue;
                 }
                 aspectNeg.computeIfAbsent(name, key -> new long[1])[0]++;
+                aspectNegIds.computeIfAbsent(name, key -> new ArrayList<>()).add(row.getReviewId());
                 Review current = aspectQuote.get(name);
                 if (current == null || newer(review, current)) {
                     aspectQuote.put(name, review);
@@ -157,6 +159,7 @@ public class BriefService {
         List<ProjectBrief.Pick> aspectIssues = new ArrayList<>();
         for (String name : ranked) {
             Review quote = aspectQuote.get(name);
+            List<Long> ids = distinctIds(aspectNegIds.get(name));
             aspectIssues.add(ProjectBrief.Pick.builder()
                     .key("issue:" + name)
                     .kind("issue")
@@ -166,10 +169,14 @@ public class BriefService {
                     .quote(quoteOf(quote))
                     .aspect(name)
                     .reviewId(quote == null ? null : quote.getId())
+                    .reviewIds(ids)
+                    .evidences(evidenceViews(ids, name, byId))
                     .build());
         }
         List<AspectAttribution> attrs = ready != null ? ready : attributionService.forProject(projectId, true);
-        List<ProjectBrief.Pick> issues = clusterIssues(attrs, monthPrefix);
+        List<ProjectBrief.Pick> issues = clusterIssues(attrs, monthPrefix, byId);
+        // mode 必须在 issues 被兜底覆盖之前算好，否则永远返回 aspect。
+        boolean clustered = !issues.isEmpty();
         if (issues.isEmpty()) {
             issues = aspectIssues;
         }
@@ -194,6 +201,7 @@ public class BriefService {
                 .monthLabel(focus == null ? "" : focus.getMonthValue() + " 月")
                 .counted(scopedCount)
                 .negPercent(percent)
+                .mode(clustered ? "clustered" : "aspect")
                 .issues(issues)
                 .platforms(platformRows(platforms))
                 .signals(signals)
@@ -296,7 +304,11 @@ public class BriefService {
         return latest;
     }
 
-    private static List<ProjectBrief.Pick> clusterIssues(List<AspectAttribution> attrs, String monthPrefix) {
+    private List<ProjectBrief.Pick> clusterIssues(
+            List<AspectAttribution> attrs,
+            String monthPrefix,
+            Map<Long, Review> byId
+    ) {
         if (attrs == null || attrs.isEmpty()) {
             return List.of();
         }
@@ -310,9 +322,8 @@ public class BriefService {
                 if (cluster == null || !StringUtils.hasText(cluster.getName()) || cluster.getCount() < 2) {
                     continue;
                 }
-                Long reviewId = cluster.getReviewIds() == null || cluster.getReviewIds().isEmpty()
-                        ? null
-                        : cluster.getReviewIds().get(0);
+                List<Long> ids = distinctIds(cluster.getReviewIds());
+                Long reviewId = ids.isEmpty() ? null : ids.get(0);
                 out.add(ProjectBrief.Pick.builder()
                         .key("cluster:" + row.getAspect() + ":" + cluster.getGroupId())
                         .kind("cluster")
@@ -322,6 +333,9 @@ public class BriefService {
                         .quote(cluster.getQuote() == null ? "" : cluster.getQuote())
                         .aspect(row.getAspect())
                         .reviewId(reviewId)
+                        .reason(cluster.getSummary() == null ? "" : cluster.getSummary().trim())
+                        .reviewIds(ids)
+                        .evidences(evidenceViews(ids, row.getAspect(), byId))
                         .build());
             }
         }
@@ -330,6 +344,34 @@ public class BriefService {
             return out;
         }
         return out.subList(0, 3);
+    }
+
+    private static List<Long> distinctIds(List<Long> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        List<Long> out = new ArrayList<>();
+        for (Long id : raw) {
+            if (id != null && !out.contains(id)) {
+                out.add(id);
+            }
+        }
+        return out;
+    }
+
+    private static List<EvidenceView> evidenceViews(List<Long> ids, String aspect, Map<Long, Review> byId) {
+        List<EvidenceView> out = new ArrayList<>();
+        for (Long id : ids) {
+            Review review = byId.get(id);
+            if (review == null) {
+                continue;
+            }
+            out.add(toEvidence(review, aspect));
+            if (out.size() >= 3) {
+                break;
+            }
+        }
+        return out;
     }
 
     private ProjectBrief.Pick alertOf(
