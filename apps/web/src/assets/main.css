@@ -569,19 +569,91 @@ h2 {
 }
 
 .brief-hero {
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   font-family: var(--font-head);
-  font-size: 30px;
-  line-height: 1.25;
+  font-size: 32px;
+  line-height: 1.22;
   letter-spacing: var(--tracking-head);
 }
 
+.brief-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+}
+
+.brief-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.brief-chip.is-neg {
+  background: var(--neg-wash);
+  color: var(--neg);
+  font-weight: 600;
+}
+
 .brief-hero-quote {
-  margin: 0;
-  max-width: 42em;
+  margin: 0 0 8px;
+  max-width: 46em;
   color: var(--ink-2);
   font-size: 16px;
   line-height: 1.7;
+}
+
+.brief-step-verdict .row-actions {
+  margin-top: 4px;
+}
+
+.brief-why-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.brief-why-head .brief-step-tag {
+  margin-bottom: 0;
+}
+
+.brief-action {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+}
+
+.brief-action + .brief-action {
+  border-top: 1px solid var(--line);
+}
+
+.brief-action-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.brief-action-main p {
+  margin: 0 0 4px;
+}
+
+.brief-action-main em {
+  margin-left: 6px;
+  font-style: normal;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.brief-step-action .brief-fallback {
+  margin-top: 0;
 }
 
 .brief-gauge {
@@ -660,7 +732,7 @@ h2 {
 .lamp-hot-stage {
   position: relative;
   width: 100%;
-  height: 320px;
+  height: 360px;
   border-radius: 10px;
   overflow: hidden;
   background:

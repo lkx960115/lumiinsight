@@ -16,6 +16,7 @@ import com.lumiinsight.modules.llm.LlmUsageService;
 import com.lumiinsight.modules.pipeline.WorkerClient;
 import com.lumiinsight.modules.project.ProjectService;
 import com.lumiinsight.modules.review.ReviewQueryService;
+import com.lumiinsight.modules.review.dto.ProjectOverview;
 import com.lumiinsight.modules.review.dto.ReviewAspectView;
 import com.lumiinsight.modules.review.dto.ReviewView;
 import org.slf4j.Logger;
@@ -24,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -81,6 +83,11 @@ public class AskService {
             throw BizException.of("VALIDATION_ERROR", "请输入要问的问题");
         }
         String period = normalizeMonth(month);
+        AskView stats = tryAnswerStats(projectId, text, period);
+        if (stats != null) {
+            save(projectId, text, stats);
+            return stats;
+        }
         List<ReviewView> hits = retrieve(projectId, text, period);
         if (hits.isEmpty()) {
             String emptyAnswer = StringUtils.hasText(period)
@@ -215,6 +222,222 @@ public class AskService {
             return value;
         }
         return value.substring(0, limit);
+    }
+
+    /**
+     * 占比 / 条数 / 环比：库表当场算，不调模型；数字挂可核原评。
+     * 非算数题返回 null，走原问答链路。
+     */
+    private AskView tryAnswerStats(Long projectId, String question, String period) {
+        if (!isStatsQuestion(question)) {
+            return null;
+        }
+        String aspect = aspectIn(question);
+        ProjectOverview focus = reviewQueryService.overviewUnchecked(projectId, period);
+        String label = StringUtils.hasText(period) ? monthLabel(period) : "当前范围";
+        List<EvidenceView> evidences;
+        String answer;
+
+        if (isMomQuestion(question)) {
+            String momPeriod = period;
+            if (!StringUtils.hasText(momPeriod)) {
+                momPeriod = latestMonth(focus);
+            }
+            ProjectOverview momFocus = StringUtils.hasText(momPeriod) && !momPeriod.equals(period)
+                    ? reviewQueryService.overviewUnchecked(projectId, momPeriod)
+                    : focus;
+            String momLabel = StringUtils.hasText(momPeriod) ? monthLabel(momPeriod) : label;
+            MomPair mom = momOf(momFocus, momPeriod);
+            long curNeg = mom.currentNeg();
+            long prevNeg = mom.previousNeg();
+            long curVol = mom.currentVolume();
+            long prevVol = mom.previousVolume();
+            long deltaNeg = curNeg - prevNeg;
+            long deltaVol = curVol - prevVol;
+            String prevLabel = mom.previousLabel();
+            String evidenceMonth = StringUtils.hasText(momPeriod) ? momPeriod : period;
+            if (aspect != null) {
+                long aspectNeg = aspectNeg(momFocus, aspect);
+                evidences = sampleNeg(projectId, evidenceMonth, aspect);
+                answer = momLabel + "「" + aspect + "」负向 " + aspectNeg + " 条。"
+                        + (StringUtils.hasText(prevLabel)
+                        ? "整体负向 " + curNeg + " 条，" + prevLabel + " 为 " + prevNeg + " 条，"
+                        + (deltaNeg == 0 ? "持平。" : (deltaNeg > 0 ? "多 " + deltaNeg : "少 " + Math.abs(deltaNeg)) + " 条。")
+                        : "还没有上一月可对照。")
+                        + "数字按有效评论统计，可点下方原评核对。";
+            } else if (question.contains("声量") || question.contains("有效评论")) {
+                evidences = sampleNeg(projectId, evidenceMonth, null);
+                if (!StringUtils.hasText(prevLabel)) {
+                    answer = momLabel + "有效评论 " + curVol + " 条。还没有上一月可对照。数字按有效评论统计。";
+                } else {
+                    answer = momLabel + "有效评论 " + curVol + " 条，" + prevLabel + " 为 " + prevVol + " 条，"
+                            + (deltaVol == 0 ? "持平。" : (deltaVol > 0 ? "多 " + deltaVol : "少 " + Math.abs(deltaVol)) + " 条。")
+                            + "数字按有效评论统计，可点下方原评核对。";
+                }
+            } else {
+                evidences = sampleNeg(projectId, evidenceMonth, null);
+                if (!StringUtils.hasText(prevLabel)) {
+                    answer = momLabel + "负向 " + curNeg + " 条（有效评论 " + curVol + "）。还没有上一月可对照。";
+                } else {
+                    answer = momLabel + "负向 " + curNeg + " 条，" + prevLabel + " 为 " + prevNeg + " 条，"
+                            + (deltaNeg == 0 ? "持平。" : (deltaNeg > 0 ? "多 " + deltaNeg : "少 " + Math.abs(deltaNeg)) + " 条。")
+                            + "有效评论本月 " + curVol + "、上月 " + prevVol + "。"
+                            + "数字按有效评论统计，可点下方原评核对。";
+                }
+            }
+        } else if (isRatioQuestion(question)) {
+            long analyzed = focus.getAnalyzed();
+            long neg = focus.getNeg();
+            int pct = analyzed <= 0 ? 0 : (int) Math.round(neg * 100.0 / analyzed);
+            if (aspect != null) {
+                long aspectNeg = aspectNeg(focus, aspect);
+                evidences = sampleNeg(projectId, period, aspect);
+                answer = label + "「" + aspect + "」负向 " + aspectNeg + " 条；"
+                        + "整体负向占比 " + pct + "%（负向 " + neg + " / 已分析 " + analyzed + "）。"
+                        + "占比按有效评论里已分析情感统计，可点下方原评核对。";
+            } else {
+                evidences = sampleNeg(projectId, period, null);
+                answer = label + "负向占比 " + pct + "%（负向 " + neg + " 条 / 已分析 " + analyzed + " 条，有效评论 "
+                        + focus.getCounted() + " 条）。数字按库表当场统计，可点下方原评核对。";
+            }
+        } else {
+            // 条数 / 声量
+            if (aspect != null && (question.contains("负向") || question.contains("差评"))) {
+                long aspectNeg = aspectNeg(focus, aspect);
+                evidences = sampleNeg(projectId, period, aspect);
+                answer = label + "「" + aspect + "」负向 " + aspectNeg + " 条。按有效评论统计，可点下方原评核对。";
+            } else if (question.contains("负向") || question.contains("差评")) {
+                evidences = sampleNeg(projectId, period, null);
+                answer = label + "负向 " + focus.getNeg() + " 条（有效评论 " + focus.getCounted() + "）。可点下方原评核对。";
+            } else {
+                evidences = sampleNeg(projectId, period, null);
+                answer = label + "有效评论 " + focus.getCounted() + " 条（正向 " + focus.getPos()
+                        + "，负向 " + focus.getNeg() + "，中性 " + focus.getNeu() + "）。可点下方原评核对。";
+            }
+        }
+
+        if (focus.getCounted() <= 0) {
+            answer = StringUtils.hasText(period)
+                    ? monthLabel(period) + "还没有有效评论。请先同步评价并完成清洗并分析，或换一个月。"
+                    : "还没有有效评论。请先同步评价并完成清洗并分析。";
+            evidences = List.of();
+        }
+
+        return AskView.builder()
+                .answer(answer)
+                .source("rule-stat")
+                .evidences(evidences == null ? List.of() : evidences)
+                .build();
+    }
+
+    private static boolean isStatsQuestion(String question) {
+        if (!StringUtils.hasText(question)) {
+            return false;
+        }
+        if (isRatioQuestion(question) || isMomQuestion(question)) {
+            return true;
+        }
+        if (question.contains("有效评论") || question.contains("声量")) {
+            return question.contains("多少") || question.contains("几条") || question.contains("多少条");
+        }
+        if (question.contains("多少条") || question.contains("几条")) {
+            return question.contains("负向") || question.contains("差评") || aspectIn(question) != null;
+        }
+        return false;
+    }
+
+    private static boolean isRatioQuestion(String question) {
+        return question.contains("占比") || question.contains("百分之") || question.contains("比例");
+    }
+
+    private static boolean isMomQuestion(String question) {
+        return question.contains("比上月") || question.contains("环比")
+                || question.contains("多几条") || question.contains("少几条")
+                || question.contains("变多") || question.contains("变少");
+    }
+
+    private static long aspectNeg(ProjectOverview overview, String aspect) {
+        if (overview.getAspects() == null) {
+            return 0;
+        }
+        for (ProjectOverview.AspectItem row : overview.getAspects()) {
+            if (aspect.equals(row.getName())) {
+                return row.getNeg();
+            }
+        }
+        return 0;
+    }
+
+    private record MomPair(long currentNeg, long previousNeg, long currentVolume, long previousVolume, String previousLabel) {
+    }
+
+    private static String latestMonth(ProjectOverview overview) {
+        if (overview.getMonths() == null || overview.getMonths().isEmpty()) {
+            return null;
+        }
+        return overview.getMonths().get(overview.getMonths().size() - 1).getLabel();
+    }
+
+    private static MomPair momOf(ProjectOverview focus, String period) {
+        long curNeg = focus.getNeg();
+        long curVol = focus.getCounted();
+        if (!StringUtils.hasText(period) || focus.getMonths() == null || focus.getMonths().isEmpty()) {
+            return new MomPair(curNeg, 0, curVol, 0, "");
+        }
+        YearMonth current;
+        try {
+            current = YearMonth.parse(period);
+        } catch (Exception e) {
+            return new MomPair(curNeg, 0, curVol, 0, "");
+        }
+        YearMonth previous = current.minusMonths(1);
+        String prevKey = previous.toString();
+        long prevNeg = 0;
+        long prevVol = 0;
+        boolean found = false;
+        for (ProjectOverview.MonthItem row : focus.getMonths()) {
+            if (prevKey.equals(row.getLabel())) {
+                prevNeg = row.getNeg();
+                prevVol = row.getPos() + row.getNeg() + row.getNeu();
+                found = true;
+                break;
+            }
+        }
+        if (!found) {
+            return new MomPair(curNeg, 0, curVol, 0, "");
+        }
+        return new MomPair(curNeg, prevNeg, curVol, prevVol, previous.getMonthValue() + " 月");
+    }
+
+    private List<EvidenceView> sampleNeg(Long projectId, String month, String aspect) {
+        List<ReviewView> rows = reviewQueryService
+                .page(projectId, 1, 5, null, null, 1, aspect, "neg", month, null)
+                .getRecords();
+        if (rows == null || rows.isEmpty()) {
+            rows = reviewQueryService
+                    .page(projectId, 1, 5, null, null, 1, aspect, null, month, null)
+                    .getRecords();
+        }
+        if (rows == null || rows.isEmpty()) {
+            return List.of();
+        }
+        List<EvidenceView> out = new ArrayList<>();
+        for (ReviewView row : rows) {
+            out.add(EvidenceView.builder()
+                    .id(row.getId())
+                    .reviewId(row.getId())
+                    .aspectName(firstAspect(row))
+                    .sentiment(row.getSentiment())
+                    .quote(row.getContent())
+                    .platform(row.getPlatform())
+                    .content(row.getContent())
+                    .reviewTime(row.getReviewTime())
+                    .build());
+            if (out.size() >= 5) {
+                break;
+            }
+        }
+        return out;
     }
 
     private List<ReviewView> retrieve(Long projectId, String question, String month) {

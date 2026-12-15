@@ -65,6 +65,9 @@ import { insightMonth } from '@/utils/insightContext'
 import { formatDateTime, formatMonth, friendlyMessage, platformLabel, sentimentLabel } from '@/utils/labels'
 
 const presets = [
+  '本月负向占比多少？',
+  '比上月负向多几条？',
+  '本月有效评论多少条？',
   '安装最常被吐槽的是什么？',
   '色温偏冷还是偏暖？',
   '亮度够不够，原评怎么说？',

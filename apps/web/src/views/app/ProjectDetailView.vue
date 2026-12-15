@@ -65,36 +65,58 @@
 
     <el-card class="block">
       <template #header>本月判断</template>
-      <p class="muted">打开先看这一屏：先判断本月改哪一类，再看依据和能排期的动作。灯具包可拖转三维灯具并点部位；点问题或信号会换主标题、原话与证据，评论也会筛到对应方面。</p>
+      <p class="muted">打开先看这一屏：先定本月改哪一类，再看怎么动、依据是什么。点问题或信号会换主标题与原话。</p>
       <div v-loading="briefLoading">
         <template v-if="picked">
           <div class="brief-dash">
-            <section class="brief-step">
+            <section class="brief-step brief-step-verdict">
               <p class="brief-step-tag">① 本月结论</p>
-              <div class="brief-dash-top">
-                <div class="brief-dash-lead">
-                  <h3 class="brief-hero">{{ heroTitle }}</h3>
-                  <p class="brief-kicker">{{ briefWhen }}</p>
-                  <p v-if="picked.quote" class="brief-hero-quote">代表原话「{{ picked.quote }}」</p>
-                  <p v-else class="muted">这条还没有可挂的原评。</p>
+              <h3 class="brief-hero">{{ heroTitle }}</h3>
+              <div class="brief-chips">
+                <span v-if="brief?.monthLabel" class="brief-chip">{{ brief.monthLabel }}</span>
+                <span class="brief-chip">有效评论 {{ brief?.counted || 0 }}</span>
+                <span class="brief-chip is-neg">负向 {{ brief?.negPercent ?? 0 }}%</span>
+                <span class="brief-chip">{{ briefModeLabel }}</span>
+              </div>
+              <p v-if="picked.quote" class="brief-hero-quote">「{{ picked.quote }}」</p>
+              <p v-else class="muted">这条还没有可挂的原评。</p>
+              <div class="row-actions">
+                <el-button text :disabled="!hasEvidence(picked)" @click="openPickEvidence(picked)">查看原评</el-button>
+                <span class="cell-note">{{ pickedLabel }} · {{ briefModeNote }}</span>
+              </div>
+            </section>
+
+            <section class="brief-step brief-step-action">
+              <p class="brief-step-tag">② 所以呢 · 可排期</p>
+              <template v-if="topImprovements.length">
+                <div v-for="item in topImprovements" :key="item.key" class="brief-action">
+                  <div class="brief-action-main">
+                    <p>
+                      <span class="improve-pri" :data-level="item.priority">【{{ item.priorityLabel }}】</span>
+                      {{ item.aspect }} · {{ item.name }}
+                      <em>{{ item.count }} 条</em>
+                    </p>
+                    <p class="cell-note">建议：{{ item.action }}</p>
+                  </div>
                   <div class="row-actions">
-                    <el-button text :disabled="!hasEvidence(picked)" @click="openPickEvidence(picked)">查看原评</el-button>
-                    <span class="cell-note">{{ pickedLabel }}</span>
-                  </div>
-                  <p class="cell-note">{{ briefModeNote }}</p>
-                </div>
-                <div class="brief-gauge" :style="{ '--pct': brief?.negPercent ?? 0 }">
-                  <div class="brief-gauge-ring" aria-hidden="true" />
-                  <div class="brief-gauge-num">
-                    <strong>{{ brief?.negPercent ?? 0 }}<small>%</small></strong>
-                    <span>负向占比</span>
+                    <el-button text :disabled="!(item.evidences && item.evidences.length)" @click="openImprove(item)">查看原评</el-button>
                   </div>
                 </div>
+              </template>
+              <div v-else class="brief-fallback">
+                <p v-if="!briefClustered">本月还没归并。生成后会出现差评归并类和可排期改进项。</p>
+                <p v-else>还没有可排期的改进项。</p>
+                <el-button v-if="!briefClustered" text :disabled="busy || !reportMonth" @click="generateReport">生成本月洞察 →</el-button>
               </div>
             </section>
 
             <section class="brief-step">
-              <p class="brief-step-tag">② 为什么 · {{ briefModeLabel }}</p>
+              <div class="brief-why-head">
+                <p class="brief-step-tag">③ 为什么 · {{ briefModeLabel }}</p>
+                <el-button v-if="lampAvailable" text @click="lampOpen = !lampOpen">
+                  {{ lampOpen ? '收起产品热点' : '显示产品热点' }}
+                </el-button>
+              </div>
               <div class="brief-dash-main" :class="{ 'has-lamp': showLampHotspot }">
                 <div v-if="showLampHotspot" class="brief-lamp-pair">
                   <LampHotspot
@@ -153,7 +175,7 @@
                     :class="{ 'is-on': item.key === briefKey }"
                     @click="pickBrief(item)"
                   >
-                    <span class="brief-sig-tag">{{ item.name }} · 换视角</span>
+                    <span class="brief-sig-tag">{{ item.name }}</span>
                     <strong class="brief-sig-title" :title="item.title">{{ signalShort(item.title) }}</strong>
                   </button>
                 </div>
@@ -167,28 +189,7 @@
                   </div>
                 </div>
               </div>
-              <div v-if="!briefClustered" class="brief-fallback">
-                <p>本月还没归并，当前按方面统计（词典口径）。生成后会看到：差评收成几类具体问题、每类的原评，以及可排期的改进项。</p>
-                <el-button text :disabled="busy || !reportMonth" @click="generateReport">生成本月洞察 →</el-button>
-              </div>
             </section>
-
-            <section v-if="(brief?.improvements || []).length" class="brief-step">
-              <p class="brief-step-tag">③ 所以呢 · 可排期的改进项</p>
-              <div v-for="item in brief.improvements.slice(0, 3)" :key="item.key" class="report-claim">
-                <p>
-                  <span class="improve-pri" :data-level="item.priority">【{{ item.priorityLabel }}】</span>
-                  {{ item.aspect }} · {{ item.name }}（{{ item.count }} 条）
-                </p>
-                <p class="cell-note">问题：{{ item.problem }}</p>
-                <p class="cell-note">影响：{{ item.impact }}</p>
-                <p class="cell-note">建议：{{ item.action }}</p>
-                <div class="row-actions">
-                  <el-button v-if="item.evidences?.length" text @click="openImprove(item)">查看原评</el-button>
-                </div>
-              </div>
-            </section>
-            <p v-else class="muted brief-empty-action">生成本月洞察后，这里会出现可排期的改进项。</p>
           </div>
         </template>
         <p v-else-if="!briefLoading" class="muted">还没有能改品的判断。请先同步评价并完成清洗并分析。</p>
@@ -744,21 +745,14 @@ const pickedLabel = computed(() => {
   if (!row) return ''
   return '当前：' + (row.name || '提示')
 })
-const briefWhen = computed(() => {
-  const row = brief.value
-  if (!row) return ''
-  const parts = []
-  if (row.monthLabel) parts.push(row.monthLabel)
-  parts.push('有效评论 ' + (row.counted || 0) + ' 条')
-  parts.push('负向占比 ' + (row.negPercent ?? 0) + '%')
-  parts.push('问题 ' + (row.issues || []).length + ' 类')
-  return parts.join(' · ')
-})
-const showLampHotspot = computed(() => {
+const topImprovements = computed(() => (brief.value?.improvements || []).slice(0, 3))
+const lampAvailable = computed(() => {
   const packs = project.value?.delivery?.packs
   if (!packs || !packs.length) return true
   return packs.includes('lighting')
 })
+const lampOpen = ref(true)
+const showLampHotspot = computed(() => lampAvailable.value && lampOpen.value)
 const issueMax = computed(() => {
   const rows = brief.value?.issues || []
   let max = 0
