@@ -45,11 +45,11 @@ public class DataSourceTestService {
             "$.list"
     );
     private static final Map<String, List<String>> FIELD_NAME_HINTS = Map.of(
-            "reviewId", List.of("commentId", "reviewId", "id", "guid", "comment_id", "rateId"),
-            "content", List.of("content", "comment", "body", "text", "rateContent", "reviewContent"),
-            "reviewTime", List.of("creationTime", "create_time", "feedbackDate", "date", "ctime", "createdAt", "commentTime"),
-            "likeCount", List.of("likeCount", "useful", "digg_count", "like_count", "helpfulVotes", "usefulVoteCount"),
-            "productId", List.of("skuId", "productId", "product_id", "itemid", "itemId", "asin", "note_id", "auctionNumId"),
+            "reviewId", List.of("Id", "commentId", "reviewId", "id", "guid", "comment_id", "rateId"),
+            "content", List.of("Content", "content", "comment", "body", "text", "rateContent", "reviewContent"),
+            "reviewTime", List.of("CommentTime", "review_date_iso", "creationTime", "create_time", "feedbackDate", "date", "ctime", "createdAt", "commentTime", "review_date"),
+            "likeCount", List.of("Likes", "likeCount", "useful", "digg_count", "like_count", "helpfulVotes", "usefulVoteCount"),
+            "productId", List.of("ProductId", "skuId", "productId", "product_id", "itemid", "itemId", "asin", "note_id", "auctionNumId"),
             "sourceUrl", List.of("url", "link", "sourceUrl", "permalink")
     );
 
@@ -146,7 +146,10 @@ public class DataSourceTestService {
                 && !resolved.path().equals(configuredPath.trim());
         boolean mappingNeedsFix = !requiredOk && !suggestedMapping.isEmpty();
         boolean ok = failure == null && code != null && code == 0 && itemCount > 0 && requiredOk && !listPathChanged;
-        BigDecimal cost = costOf(provider, 1);
+        boolean billed = JustOneCallPrice.vendorBilled(code);
+        BigDecimal cost = billed
+                ? JustOneCallPrice.cost(provider, channel.getEndpointPath(), 1)
+                : BigDecimal.ZERO;
         String message = failure != null
                 ? failure
                 : ok
@@ -155,7 +158,7 @@ public class DataSourceTestService {
                 ? "拿到 " + itemCount + " 条，但列表路径不对，建议改成 " + resolved.path() + "，可点「按样例改映射」"
                 : describeFailure(code, itemCount, requiredOk, mappingNeedsFix);
 
-        saveUsage(provider, channel, itemCount, cost, ok, message, platform);
+        saveUsage(provider, channel, itemCount, cost, ok, billed, message, platform);
 
         return TestResult.builder()
                 .ok(ok)
@@ -242,27 +245,18 @@ public class DataSourceTestService {
     }
 
     private void saveUsage(DataSourceProvider provider, DataSourceChannel channel, int itemCount,
-                           BigDecimal cost, boolean ok, String detail, String platform) {
+                           BigDecimal cost, boolean ok, boolean billed, String detail, String platform) {
         DataSourceUsage usage = new DataSourceUsage();
         usage.setProviderId(provider.getId());
         usage.setChannelId(channel.getId());
         usage.setPlatform(platform);
         usage.setRequestCount(1);
-        usage.setItemCount(ok ? itemCount : 0);
-        usage.setCostYuan(ok ? cost : BigDecimal.ZERO);
+        usage.setItemCount(Math.max(itemCount, 0));
+        usage.setCostYuan(billed && cost != null ? cost : BigDecimal.ZERO);
         usage.setSuccess(ok ? 1 : 0);
         usage.setDetail(truncate(detail, 255));
         usage.setCreatedAt(LocalDateTime.now(CST));
         usageMapper.insert(usage);
-    }
-
-    /** 测连通只打一次接口，按一次调用计价。 */
-    private static BigDecimal costOf(DataSourceProvider provider, int requestCount) {
-        if (provider.getPricePerItem() == null || requestCount <= 0) {
-            return BigDecimal.ZERO;
-        }
-        return provider.getPricePerItem().multiply(BigDecimal.valueOf(requestCount))
-                .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private static String describeFailure(Integer code, int itemCount, boolean requiredOk, boolean mappingNeedsFix) {

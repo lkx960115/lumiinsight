@@ -16,6 +16,7 @@ public class ProviderView {
     private String apiKeyMasked;
     private boolean hasKey;
     private BigDecimal pricePerItem;
+    private boolean justOnePricing;
     private BigDecimal dailyBudgetYuan;
     private Integer dailyItemLimit;
     private Integer maxPagesPerRun;

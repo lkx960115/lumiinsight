@@ -270,7 +270,7 @@ public class ChannelSyncService {
                 fail += platformFail[0];
                 String line;
                 if (platformNew[0] + platformDup[0] == 0 && platformFail[0] > 0) {
-                    line = platformLabel(platform) + " 没写进系统，丢掉 " + platformFail[0] + " 条，这次不记花费";
+                    line = platformLabel(platform) + " 没写进系统，丢掉 " + platformFail[0] + " 条。供应商成功返回的调用仍按接口扣费";
                 } else {
                     line = platformLabel(platform) + " " + (platformNew[0] + platformDup[0]) + " 条"
                             + (platformNew[0] > 0 ? "，新增 " + platformNew[0] : "，已是最新");
@@ -278,7 +278,7 @@ public class ChannelSyncService {
                         line += "，含竞品";
                     }
                     if (platformFail[0] > 0) {
-                        line += "，丢掉 " + platformFail[0] + " 条，没写进的那次不记花费";
+                        line += "，丢掉 " + platformFail[0] + " 条。供应商成功返回的调用仍按接口扣费";
                     }
                 }
                 if (platformFail[0] > 0 && firstError[0] != null) {

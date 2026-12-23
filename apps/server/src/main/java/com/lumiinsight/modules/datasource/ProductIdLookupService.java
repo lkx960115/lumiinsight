@@ -115,7 +115,7 @@ public class ProductIdLookupService {
             throw BizException.of("DATASOURCE_FETCH_FAILED", message);
         }
         ParsedPage parsed = parsePage(code, root, pageNo);
-        saveUsage(provider, code, projectId, 1, costOf(provider), true,
+        saveUsage(provider, code, projectId, 1, JustOneCallPrice.cost(provider, JustOneCallPrice.searchPath(code), 1), true,
                 "查找商品ID，看到 " + parsed.items.size() + " 条");
         boolean hasMore = parsed.hasMore && pageNo < MAX_PAGE;
         saveCache(code, word, pageNo, parsed.items, hasMore, parsed.nextSearchId);
@@ -556,13 +556,6 @@ public class ProductIdLookupService {
         usage.setDetail(truncate(detail, 255));
         usage.setCreatedAt(LocalDateTime.now(CST));
         usageMapper.insert(usage);
-    }
-
-    private static BigDecimal costOf(DataSourceProvider provider) {
-        if (provider.getPricePerItem() == null) {
-            return BigDecimal.ZERO;
-        }
-        return provider.getPricePerItem().setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private static String describeCode(int code) {

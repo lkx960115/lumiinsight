@@ -438,6 +438,10 @@ public class ImportService {
         if (chinese != null) {
             return chinese;
         }
+        LocalDateTime english = parseEnglishTime(v);
+        if (english != null) {
+            return english;
+        }
         if (v.matches("\\d{10,13}")) {
             try {
                 long epoch = Long.parseLong(v);
@@ -495,6 +499,40 @@ public class ImportService {
                 minute,
                 second
         );
+    }
+
+    /** 亚马逊评价时间是「Reviewed in the United States on December 18, 2026」，认不出就会整条丢掉。 */
+    private static LocalDateTime parseEnglishTime(String raw) {
+        java.util.regex.Matcher monthFirst = java.util.regex.Pattern
+                .compile("(?i)\\b(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\\.?\\s+(\\d{1,2}),?\\s+(\\d{4})\\b")
+                .matcher(raw);
+        if (monthFirst.find()) {
+            return englishDate(monthFirst.group(1), monthFirst.group(2), monthFirst.group(3));
+        }
+        java.util.regex.Matcher dayFirst = java.util.regex.Pattern
+                .compile("(?i)\\b(\\d{1,2})\\s+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\\.?\\s+(\\d{4})\\b")
+                .matcher(raw);
+        if (dayFirst.find()) {
+            return englishDate(dayFirst.group(2), dayFirst.group(1), dayFirst.group(3));
+        }
+        return null;
+    }
+
+    private static LocalDateTime englishDate(String monthRaw, String dayRaw, String yearRaw) {
+        try {
+            String month = monthRaw.substring(0, 1).toUpperCase(Locale.ROOT)
+                    + monthRaw.substring(1).toLowerCase(Locale.ROOT);
+            if ("Sept".equals(month)) {
+                month = "Sep";
+            }
+            String pattern = month.length() > 3 ? "MMMM d yyyy" : "MMM d yyyy";
+            return java.time.LocalDate.parse(
+                    month + " " + Integer.parseInt(dayRaw) + " " + yearRaw,
+                    DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH)
+            ).atStartOfDay();
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     /** 带时区的时间转到该平台当地墙钟，月份按当地算 */

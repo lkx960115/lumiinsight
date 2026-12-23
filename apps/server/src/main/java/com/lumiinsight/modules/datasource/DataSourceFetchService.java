@@ -100,7 +100,7 @@ public class DataSourceFetchService {
         return false;
     }
 
-    /** 一页写完再决定要不要翻下一页。写不进去或接口报错的那次调用不记花费。 */
+    /** 一页写完再决定要不要翻下一页。供应商成功返回就按该接口记账，失败不记花费。 */
     @FunctionalInterface
     public interface PageWriter {
         /** @return 本页实际写入或已存在的条数 */
@@ -129,7 +129,7 @@ public class DataSourceFetchService {
                 ? 20
                 : provider.getMaxPagesPerRun();
         List<ReviewImportRow> out = new ArrayList<>();
-        int chargedPages = 0;
+        int billedPages = 0;
         int seenItems = 0;
         int requests = 0;
         String stopReason = null;
@@ -144,10 +144,20 @@ public class DataSourceFetchService {
                 }
                 PageResult pageResult = fetchPage(provider, channel, token, productId.trim(), page, cursor, mapping);
                 requests++;
+                if (pageResult.billed()) {
+                    billedPages++;
+                }
                 if (!pageResult.ok()) {
                     stopReason = pageResult.message();
-                    if (page == 1 && chargedPages == 0) {
+                    if (page == 1 && billedPages == 0) {
                         saveUsage(provider, channel, projectId, runId, requests, 0, BigDecimal.ZERO, false, stopReason);
+                        usageSaved = true;
+                        throw BizException.of("DATASOURCE_FETCH_FAILED", stopReason);
+                    }
+                    if (page == 1 && billedPages > 0) {
+                        BigDecimal cost = billedCost(provider, channel, billedPages);
+                        saveUsage(provider, channel, projectId, runId, requests, 0, cost, false,
+                                stopReason + "。供应商已按成功调用扣费");
                         usageSaved = true;
                         throw BizException.of("DATASOURCE_FETCH_FAILED", stopReason);
                     }
@@ -171,10 +181,9 @@ public class DataSourceFetchService {
                 }
                 int saved = writer == null ? pageRows.size() : writer.write(pageRows);
                 if (saved <= 0) {
-                    stopReason = "这一页评价没写进系统，已停止翻页，这次不记花费";
+                    stopReason = "这一页评价没写进系统，已停止翻页。供应商已按成功调用扣费";
                     break;
                 }
-                chargedPages++;
                 if (cursorMode) {
                     if (!pageResult.hasMore()) {
                         break;
@@ -193,21 +202,27 @@ public class DataSourceFetchService {
                     break;
                 }
             }
-            BigDecimal cost = costOf(provider, chargedPages);
-            String detail = "记花费 " + chargedPages + " 次，看到 " + seenItems + " 条"
+            BigDecimal cost = billedCost(provider, channel, billedPages);
+            String detail = "记花费 " + billedPages + " 次，看到 " + seenItems + " 条"
                     + (stopReason != null ? "。" + stopReason : "");
-            boolean ok = chargedPages > 0 || stopReason == null;
+            boolean writeFailed = stopReason != null && stopReason.contains("没写进系统");
+            boolean ok = !writeFailed && (billedPages > 0 || stopReason == null);
             saveUsage(provider, channel, projectId, runId, requests, seenItems, cost, ok, detail);
             usageSaved = true;
         } catch (BizException e) {
             if (!usageSaved) {
-                saveUsage(provider, channel, projectId, runId, requests, seenItems, BigDecimal.ZERO, false, e.getMessage());
+                BigDecimal cost = billedCost(provider, channel, billedPages);
+                saveUsage(provider, channel, projectId, runId, requests, seenItems, cost, false, e.getMessage());
             }
             throw e;
         } catch (Exception e) {
             log.warn("数据服务拉取失败 platform={}：{}", channel.getPlatform(), e.getMessage());
             if (!usageSaved) {
-                saveUsage(provider, channel, projectId, runId, Math.max(requests, 1), seenItems, BigDecimal.ZERO, false, "拉取中断，这次不记花费");
+                BigDecimal cost = billedCost(provider, channel, billedPages);
+                String detail = billedPages > 0
+                        ? "拉取中断。供应商已成功返回的调用仍按接口扣费"
+                        : "拉取中断，这次不记花费";
+                saveUsage(provider, channel, projectId, runId, Math.max(requests, 1), seenItems, cost, false, detail);
             }
             throw BizException.of("DATASOURCE_FETCH_FAILED", "数据服务拉取失败，请稍后重试");
         }
@@ -248,12 +263,13 @@ public class DataSourceFetchService {
             return PageResult.fail("返回的不是 JSON");
         }
         Integer code = root != null && root.has("code") ? root.path("code").asInt() : null;
+        boolean billed = JustOneCallPrice.vendorBilled(code) || (code == null && root != null);
         if (code != null && code != 0) {
-            return PageResult.fail(describeCode(code));
+            return PageResult.fail(describeCode(code), false);
         }
         JsonNode items = JsonPathLite.read(root, channel.getItemsPath());
         if (items == null || !items.isArray()) {
-            return PageResult.fail("返回里没找到列表，检查列表路径");
+            return PageResult.fail("返回里没找到列表，检查列表路径", billed);
         }
         List<ReviewImportRow> rows = new ArrayList<>();
         for (JsonNode item : items) {
@@ -267,7 +283,7 @@ public class DataSourceFetchService {
                 ? JsonPathLite.text(root, channel.getNextCursorPath())
                 : null;
         boolean hasMore = resolveHasMore(root, channel, rows.size(), nextCursor);
-        return PageResult.ok(rows, nextCursor, hasMore);
+        return PageResult.ok(rows, nextCursor, hasMore, billed);
     }
 
     private static boolean usesCursor(DataSourceChannel channel) {
@@ -362,8 +378,8 @@ public class DataSourceFetchService {
         usage.setPlatform(channel.getPlatform());
         usage.setRunId(runId);
         usage.setRequestCount(Math.max(requestCount, 0));
-        usage.setItemCount(ok ? itemCount : 0);
-        usage.setCostYuan(ok ? cost : BigDecimal.ZERO);
+        usage.setItemCount(Math.max(itemCount, 0));
+        usage.setCostYuan(cost == null ? BigDecimal.ZERO : cost);
         usage.setSuccess(ok ? 1 : 0);
         usage.setDetail(truncate(detail, 255));
         usage.setCreatedAt(LocalDateTime.now(CST));
@@ -423,13 +439,10 @@ public class DataSourceFetchService {
         return sb.toString();
     }
 
-    /** 供应商按一次调用扣费，不按拉回的评论条数。 */
-    private static BigDecimal costOf(DataSourceProvider provider, int requestCount) {
-        if (provider.getPricePerItem() == null || requestCount <= 0) {
-            return BigDecimal.ZERO;
-        }
-        return provider.getPricePerItem().multiply(BigDecimal.valueOf(requestCount))
-                .setScale(2, java.math.RoundingMode.HALF_UP);
+    /** 供应商按一次成功调用扣费，不按拉回的评论条数。Just One 再按接口单价。 */
+    private static BigDecimal billedCost(DataSourceProvider provider, DataSourceChannel channel, int billedPages) {
+        String path = channel == null ? "" : channel.getEndpointPath();
+        return JustOneCallPrice.cost(provider, path, billedPages);
     }
 
     private static String describeCode(int code) {
@@ -473,14 +486,19 @@ public class DataSourceFetchService {
             String message,
             List<ReviewImportRow> items,
             String nextCursor,
-            boolean hasMore
+            boolean hasMore,
+            boolean billed
     ) {
-        static PageResult ok(List<ReviewImportRow> items, String nextCursor, boolean hasMore) {
-            return new PageResult(true, "", items, nextCursor, hasMore);
+        static PageResult ok(List<ReviewImportRow> items, String nextCursor, boolean hasMore, boolean billed) {
+            return new PageResult(true, "", items, nextCursor, hasMore, billed);
         }
 
         static PageResult fail(String message) {
-            return new PageResult(false, message, List.of(), null, false);
+            return fail(message, false);
+        }
+
+        static PageResult fail(String message, boolean billed) {
+            return new PageResult(false, message, List.of(), null, false, billed);
         }
     }
 }

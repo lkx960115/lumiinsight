@@ -4,7 +4,7 @@
       <div>
         <h2>数据服务</h2>
         <p class="muted">
-          第三方按次计费取数。一次调用里通常有多条评价。评价原文从服务商拉，Token 加密保存，页面只显示后四位。项目里点同步才会拉；花费达到日预算当天就停。
+          第三方按次计费取数。一次调用里通常有多条评价。Just One 按接口计价，成功一次按该接口实扣，失败不记花费。评价原文从服务商拉，Token 加密保存，页面只显示后四位。项目里点同步才会拉；花费达到日预算当天就停。
         </p>
       </div>
       <div class="page-actions">
@@ -16,7 +16,7 @@
     <div class="product-section" style="margin-top: 0">
       <h3>联调准备</h3>
       <div class="panel" style="padding: 16px 20px">
-        <p class="muted">真拉前按这个顺序核一遍。测连通会按一次调用计费；通过后再到项目里填商品ID并同步。</p>
+        <p class="muted">真拉前按这个顺序核一遍。测连通在供应商成功返回时按该接口单价计费；通过后再到项目里填商品ID并同步。</p>
         <div class="overview-stats">
           <div v-for="item in readiness" :key="item.label" class="overview-stat">
             <strong class="status-text" :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok ? '已齐' : '待做' }}</strong>
@@ -42,9 +42,10 @@
             <p class="cell-note">{{ channelSummary(row) }}</p>
           </template>
         </el-table-column>
-        <el-table-column label="单价与预算" min-width="170">
+        <el-table-column label="单价与预算" min-width="220">
           <template #default="{ row }">
-            <div>{{ money(row.pricePerItem) }} / 次</div>
+            <div>{{ row.justOnePricing ? '按接口计价' : money(row.pricePerItem) + ' / 次' }}</div>
+            <p class="cell-note">{{ priceNote(row) }}</p>
             <p class="cell-note">日预算 {{ row.dailyBudgetYuan > 0 ? money(row.dailyBudgetYuan) + ' 元' : '不限' }}</p>
           </template>
         </el-table-column>
@@ -131,7 +132,7 @@
           <span class="ds-mono">/api/douyin-ec/get-item-comments/v1</span>、小红书
           <span class="ds-mono">/api/xiaohongshu/get-note-comment/v2</span>、亚马逊
           <span class="ds-mono">/api/amazon/get-product-top-reviews/v1</span>）。
-          填完点「测连通」真拉第 1 页；列表路径或字段不对时，可按样例一键改映射。测一次按调用计费。
+          填完点「测连通」真拉第 1 页；列表路径或字段不对时，可按样例一键改映射。供应商成功返回就按该接口单价计费，失败不记花费。
         </p>
         <p class="muted">
           评价ID 必须稳定，否则同一批评论每天重复拉、重复扣钱。列表路径和字段映射都在「配平台」里改，换服务商只改配置，不用改代码。
@@ -156,9 +157,13 @@
             :placeholder="pForm.id ? '留空则不改已保存的 Token' : '不会在页面回显明文'"
           />
         </el-form-item>
-        <el-form-item label="单价">
+        <el-form-item :label="isJustOneForm ? '其余接口单价' : '单价'">
           <el-input v-model="pForm.pricePerItem" placeholder="0.2" style="width: 160px" />
-          <span class="muted" style="margin-left: 8px">元/次。按供应商每次调用的扣费填，不是每条评论</span>
+          <span class="muted" style="margin-left: 8px">{{
+            isJustOneForm
+              ? '元/次。已对上的接口按 Just One 实扣，其余成功调用先按这个价'
+              : '元/次。按供应商每次调用的扣费填，不是每条评论'
+          }}</span>
         </el-form-item>
         <el-form-item label="日预算">
           <el-input v-model="pForm.dailyBudgetYuan" placeholder="50" style="width: 160px" />
@@ -253,7 +258,7 @@
     </el-dialog>
 
     <el-dialog v-model="tVisible" title="测连通" width="600px">
-      <p class="muted">会用第 1 页真拉一次。这次按一次调用计费，只用来确认 Token 和字段对不对。</p>
+      <p class="muted">会用第 1 页真拉一次。供应商成功返回就按该接口单价计费，失败不记花费。只用来确认 Token 和字段对不对。</p>
       <el-form label-width="88px">
         <el-form-item label="平台">
           <el-select v-model="tForm.platform" style="width: 100%" placeholder="选择平台">
@@ -378,11 +383,11 @@ const JUSTONE_PRESETS: Record<
     itemsPath: '$.data.Comments',
     hasMorePath: '$.data.HasMore',
     mapping: {
-      reviewId: '$.id',
-      content: '$.content',
-      reviewTime: '$.create_time',
-      likeCount: '$.digg_count',
-      productId: '$.product_id',
+      reviewId: '$.Id',
+      content: '$.Content',
+      reviewTime: '$.CommentTime',
+      likeCount: '$.Likes',
+      productId: '$.ProductId',
       sourceUrl: '$.url',
     },
     pageSize: 20,
@@ -410,7 +415,7 @@ const JUSTONE_PRESETS: Record<
     mapping: {
       reviewId: '$.review_id',
       content: '$.review_comment',
-      reviewTime: '$.review_date',
+      reviewTime: '$.review_date_iso',
       likeCount: '$.helpful_votes',
       productId: '$.reviewed_product_asin',
       sourceUrl: '$.review_link',
@@ -502,6 +507,7 @@ const canApplySuggestion = computed(() => {
 const pForm = reactive<any>(emptyProvider())
 const cForm = reactive<any>(emptyChannel())
 const tForm = reactive<any>({ platform: 'jd', productId: '' })
+const isJustOneForm = computed(() => String(pForm.baseUrl || '').toLowerCase().includes('justoneapi.com'))
 
 const visibleChannels = computed(() =>
   (currentProvider.value?.channels || []).filter((item: any) => item.platform !== 'shopee'),
@@ -542,6 +548,13 @@ async function load() {
 function money(value?: number | string | null) {
   const num = Number(value || 0)
   return num.toFixed(num >= 1 ? 2 : 4).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function priceNote(row: any) {
+  if (!row.justOnePricing) {
+    return '按每次调用计价，不是按评论条数'
+  }
+  return `亚马逊查找和评论 0.10，京东查找 0.15，淘宝查找 0.20，抖音查找 0.25，小红书评论 0.15。其余成功调用先按 ${money(row.pricePerItem)} 元`
 }
 
 function remainText(row: any) {

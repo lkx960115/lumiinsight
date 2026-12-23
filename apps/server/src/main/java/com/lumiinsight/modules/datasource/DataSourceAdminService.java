@@ -238,6 +238,7 @@ public class DataSourceAdminService {
                 .apiKeyMasked(masked)
                 .hasKey(hasKey)
                 .pricePerItem(p.getPricePerItem())
+                .justOnePricing(JustOneCallPrice.isJustOne(p))
                 .dailyBudgetYuan(p.getDailyBudgetYuan())
                 .dailyItemLimit(p.getDailyItemLimit())
                 .maxPagesPerRun(p.getMaxPagesPerRun())
