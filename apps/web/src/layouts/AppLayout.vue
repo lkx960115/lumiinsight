@@ -7,6 +7,7 @@
       </div>
       <el-menu :key="activeMenu" :default-active="activeMenu" router>
         <el-menu-item index="/app/projects">项目</el-menu-item>
+        <el-menu-item index="/app/products">商品</el-menu-item>
         <el-menu-item v-if="auth.has('report:view')" index="/app/reports">报告</el-menu-item>
         <el-menu-item index="/app/guide">怎么用</el-menu-item>
       </el-menu>
@@ -60,6 +61,7 @@ watch(
 )
 const activeMenu = computed(() => {
   if (route.path.startsWith('/app/reports')) return '/app/reports'
+  if (route.path.startsWith('/app/products') || route.path.includes('/product-ids')) return '/app/products'
   if (route.path.startsWith('/app/projects')) return '/app/projects'
   return route.path
 })

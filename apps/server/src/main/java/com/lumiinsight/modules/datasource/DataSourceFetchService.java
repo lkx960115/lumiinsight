@@ -100,15 +100,26 @@ public class DataSourceFetchService {
         return false;
     }
 
+    /** 一页写完再决定要不要翻下一页。写不进去或接口报错的那次调用不记花费。 */
+    @FunctionalInterface
+    public interface PageWriter {
+        /** @return 本页实际写入或已存在的条数 */
+        int write(List<ReviewImportRow> rows);
+    }
+
     public List<ReviewImportRow> pull(
             Route route,
             String productId,
             String productName,
             Long projectId,
-            Long runId
+            Long runId,
+            PageWriter writer
     ) {
         if (route == null || !StringUtils.hasText(productId)) {
             return List.of();
+        }
+        if ("shopee".equals(route.channel().getPlatform())) {
+            throw BizException.of("VALIDATION_ERROR", "当前先不接 Shopee");
         }
         DataSourceProvider provider = route.provider();
         DataSourceChannel channel = route.channel();
@@ -118,12 +129,13 @@ public class DataSourceFetchService {
                 ? 20
                 : provider.getMaxPagesPerRun();
         List<ReviewImportRow> out = new ArrayList<>();
-        int pages = 0;
+        int chargedPages = 0;
+        int seenItems = 0;
         int requests = 0;
-        int billedItems = 0;
         String stopReason = null;
         boolean cursorMode = usesCursor(channel);
         String cursor = "";
+        boolean usageSaved = false;
         try {
             for (int page = 1; page <= maxPages; page++) {
                 if (budgetExceeded(provider)) {
@@ -134,13 +146,14 @@ public class DataSourceFetchService {
                 requests++;
                 if (!pageResult.ok()) {
                     stopReason = pageResult.message();
-                    if (page == 1) {
+                    if (page == 1 && chargedPages == 0) {
                         saveUsage(provider, channel, projectId, runId, requests, 0, BigDecimal.ZERO, false, stopReason);
+                        usageSaved = true;
                         throw BizException.of("DATASOURCE_FETCH_FAILED", stopReason);
                     }
                     break;
                 }
-                billedItems += pageResult.items().size();
+                List<ReviewImportRow> pageRows = new ArrayList<>();
                 for (ReviewImportRow row : pageResult.items()) {
                     row.setPlatform(channel.getPlatform());
                     if (!StringUtils.hasText(row.getProductId())) {
@@ -149,12 +162,19 @@ public class DataSourceFetchService {
                     if (!StringUtils.hasText(row.getProductName()) && StringUtils.hasText(productName)) {
                         row.setProductName(productName);
                     }
-                    out.add(row);
+                    pageRows.add(row);
                 }
-                pages++;
-                if (pageResult.items().isEmpty()) {
+                seenItems += pageRows.size();
+                out.addAll(pageRows);
+                if (pageRows.isEmpty()) {
                     break;
                 }
+                int saved = writer == null ? pageRows.size() : writer.write(pageRows);
+                if (saved <= 0) {
+                    stopReason = "这一页评价没写进系统，已停止翻页，这次不记花费";
+                    break;
+                }
+                chargedPages++;
                 if (cursorMode) {
                     if (!pageResult.hasMore()) {
                         break;
@@ -169,22 +189,28 @@ public class DataSourceFetchService {
                 if (StringUtils.hasText(channel.getHasMorePath()) && !pageResult.hasMore()) {
                     break;
                 }
-                if (pageResult.items().size() < Math.max(1, channel.getPageSize() == null ? 1 : channel.getPageSize())) {
+                if (pageRows.size() < Math.max(1, channel.getPageSize() == null ? 1 : channel.getPageSize())) {
                     break;
                 }
             }
+            BigDecimal cost = costOf(provider, chargedPages);
+            String detail = "记花费 " + chargedPages + " 次，看到 " + seenItems + " 条"
+                    + (stopReason != null ? "。" + stopReason : "");
+            boolean ok = chargedPages > 0 || stopReason == null;
+            saveUsage(provider, channel, projectId, runId, requests, seenItems, cost, ok, detail);
+            usageSaved = true;
         } catch (BizException e) {
+            if (!usageSaved) {
+                saveUsage(provider, channel, projectId, runId, requests, seenItems, BigDecimal.ZERO, false, e.getMessage());
+            }
             throw e;
         } catch (Exception e) {
             log.warn("数据服务拉取失败 platform={}：{}", channel.getPlatform(), e.getMessage());
-            saveUsage(provider, channel, projectId, runId, Math.max(requests, 1), 0, BigDecimal.ZERO, false, "拉取失败");
+            if (!usageSaved) {
+                saveUsage(provider, channel, projectId, runId, Math.max(requests, 1), seenItems, BigDecimal.ZERO, false, "拉取中断，这次不记花费");
+            }
             throw BizException.of("DATASOURCE_FETCH_FAILED", "数据服务拉取失败，请稍后重试");
         }
-        BigDecimal cost = costOf(provider, billedItems);
-        String detail = stopReason != null
-                ? ("拉取 " + pages + " 页，" + billedItems + " 条。" + stopReason)
-                : ("拉取 " + pages + " 页，" + billedItems + " 条");
-        saveUsage(provider, channel, projectId, runId, requests, billedItems, cost, true, detail);
         return out;
     }
 
@@ -373,8 +399,13 @@ public class DataSourceFetchService {
         String template = channel.getRequestTemplate();
         String extra = "";
         if (StringUtils.hasText(template)) {
+            ShopeeProductRef shopee = "shopee".equals(channel.getPlatform()) ? ShopeeProductRef.parse(productId) : null;
+            String itemId = shopee == null ? productId : shopee.itemId();
             extra = template
-                    .replace("${productId}", encode(productId))
+                    .replace("${productId}", encode(itemId))
+                    .replace("${itemId}", encode(itemId))
+                    .replace("${shopId}", encode(shopee == null ? "" : shopee.shopId()))
+                    .replace("${site}", encode(shopee == null ? "" : shopee.site()))
                     .replace("${page}", String.valueOf(page))
                     .replace("${pageSize}", String.valueOf(channel.getPageSize() == null ? 0 : channel.getPageSize()))
                     .replace("${cursor}", encode(cursor == null ? "" : cursor))
@@ -392,17 +423,19 @@ public class DataSourceFetchService {
         return sb.toString();
     }
 
-    private static BigDecimal costOf(DataSourceProvider provider, int itemCount) {
-        if (provider.getPricePerItem() == null || itemCount <= 0) {
+    /** 供应商按一次调用扣费，不按拉回的评论条数。 */
+    private static BigDecimal costOf(DataSourceProvider provider, int requestCount) {
+        if (provider.getPricePerItem() == null || requestCount <= 0) {
             return BigDecimal.ZERO;
         }
-        return provider.getPricePerItem().multiply(BigDecimal.valueOf(itemCount))
+        return provider.getPricePerItem().multiply(BigDecimal.valueOf(requestCount))
                 .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 
     private static String describeCode(int code) {
         return switch (code) {
             case 100 -> "Token 无效或已失效";
+            case 300 -> "这个接口当前不可用";
             case 301 -> "供应商没采到，稍后重试";
             case 302 -> "供应商限流了，稍后再试";
             case 303 -> "超出每日配额";

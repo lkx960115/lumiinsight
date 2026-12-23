@@ -20,6 +20,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -93,7 +95,10 @@ public class ChannelSyncService {
         ProjectDelivery delivery = deliveryOf(project);
         List<ChannelShopView> out = new ArrayList<>();
         for (String platform : PLATFORMS) {
-            if (isOverseas(platform) && !delivery.isOverseas()) {
+            if ("shopee".equals(platform)) {
+                continue;
+            }
+            if (isOverseas(platform) && !overseasReady(project, delivery, platform)) {
                 continue;
             }
             long volume = volumes.getOrDefault(platform, 0L);
@@ -103,7 +108,7 @@ public class ChannelSyncService {
             }
             boolean hasRoute = dataSourceFetchService.liveRoute(platform).isPresent();
             String productId = products.getOrDefault(platform, "");
-            boolean liveReady = hasRoute && StringUtils.hasText(productId);
+            boolean liveReady = hasRoute && (StringUtils.hasText(productId) || hasCompetitorProduct(project, platform));
             out.add(ChannelShopView.builder()
                     .platform(platform)
                     .shopName(shopName(project, platform))
@@ -127,14 +132,20 @@ public class ChannelSyncService {
         List<String> platforms;
         if (StringUtils.hasText(platform)) {
             String code = PlatformNormalizer.normalize(platform);
-            if (isOverseas(code) && !delivery.isOverseas()) {
-                throw BizException.of("BAD_REQUEST", "当前项目未开通海外档，不能同步亚马逊或 Shopee");
+            if ("shopee".equals(code)) {
+                throw BizException.of("BAD_REQUEST", "当前先不接 Shopee");
+            }
+            if (isOverseas(code) && !overseasReady(project, delivery, code)) {
+                throw BizException.of("BAD_REQUEST", "请先勾选亚马逊，或填入亚马逊商品ID");
             }
             platforms = List.of(code);
         } else {
             platforms = new ArrayList<>();
             for (String code : PLATFORMS) {
-                if (isOverseas(code) && !delivery.isOverseas()) {
+                if ("shopee".equals(code)) {
+                    continue;
+                }
+                if (isOverseas(code) && !overseasReady(project, delivery, code)) {
                     continue;
                 }
                 platforms.add(code);
@@ -173,10 +184,14 @@ public class ChannelSyncService {
         Long jobId = job.getId();
         boolean liveRun = live;
         importExecutor.execute(() -> {
-            if (liveRun) {
-                runLive(jobId, platforms);
-            } else {
-                runSample(jobId, platforms);
+            try {
+                if (liveRun) {
+                    runLive(jobId, platforms);
+                } else {
+                    runSample(jobId, platforms);
+                }
+            } catch (Exception e) {
+                failIfUnfinished(jobId, e instanceof BizException ? e.getMessage() : "同步没有完成，请稍后重试");
             }
         });
         return job;
@@ -188,7 +203,10 @@ public class ChannelSyncService {
         }
         Map<String, String> products = channelProductsOf(project);
         for (String platform : platforms) {
-            if (dataSourceFetchService.liveRoute(platform).isPresent() && StringUtils.hasText(products.get(platform))) {
+            if (!dataSourceFetchService.liveRoute(platform).isPresent()) {
+                continue;
+            }
+            if (StringUtils.hasText(products.get(platform)) || hasCompetitorProduct(project, platform)) {
                 return true;
             }
         }
@@ -200,23 +218,27 @@ public class ChannelSyncService {
         if (job == null) {
             return;
         }
-        Project project = projectService.requireVisible(job.getProjectId());
-        Map<String, String> products = channelProductsOf(project);
-        String productName = StringUtils.hasText(project.getMainModel()) ? project.getMainModel().trim() : project.getName();
-        job.setStatus("IMPORTING");
-        importJobMapper.updateById(job);
+        Project project;
+        Map<String, String> products;
+        String productName;
         int inserted = 0;
         int duplicate = 0;
         int fail = 0;
         int skipped = 0;
         List<String> notes = new ArrayList<>();
         try {
+            project = projectService.requireExisting(job.getProjectId());
+            products = channelProductsOf(project);
+            productName = StringUtils.hasText(project.getMainModel()) ? project.getMainModel().trim() : project.getName();
+            job.setStatus("IMPORTING");
+            importJobMapper.updateById(job);
             for (String platform : platforms) {
                 pause();
                 job.setMessage("正在从数据服务拉" + platformLabel(platform) + "…");
                 importJobMapper.updateById(job);
                 Optional<DataSourceFetchService.Route> route = dataSourceFetchService.liveRoute(platform);
                 String productId = products.getOrDefault(platform, "");
+                Map<String, String> rivalIds = competitorIdsOf(project, platform);
                 if (route.isEmpty()) {
                     skipped++;
                     notes.add(platformLabel(platform) + " 未配数据服务，已跳过");
@@ -224,37 +246,45 @@ public class ChannelSyncService {
                     importJobMapper.updateById(job);
                     continue;
                 }
-                if (!StringUtils.hasText(productId)) {
+                if (!StringUtils.hasText(productId) && rivalIds.isEmpty()) {
                     skipped++;
                     notes.add(platformLabel(platform) + " 未填商品ID，已跳过");
                     job.setMessage(String.join("；", notes));
                     importJobMapper.updateById(job);
                     continue;
                 }
-                List<ReviewImportRow> rows = dataSourceFetchService.pull(
-                        route.get(), productId, productName, project.getId(), jobId
-                );
-                int platformNew = 0;
-                int platformDup = 0;
-                int platformFail = 0;
-                for (ReviewImportRow row : rows) {
-                    try {
-                        ImportService.WriteResult result = importService.writeRow(job, row);
-                        if (result == ImportService.WriteResult.INSERTED) {
-                            inserted++;
-                            platformNew++;
-                        } else {
-                            duplicate++;
-                            platformDup++;
-                        }
-                    } catch (Exception e) {
-                        fail++;
-                        platformFail++;
+                int[] platformNew = new int[1];
+                int[] platformDup = new int[1];
+                int[] platformFail = new int[1];
+                String[] firstError = new String[1];
+                if (StringUtils.hasText(productId)) {
+                    pullProduct(route.get(), productId, productName, false, project.getId(), job, jobId,
+                            platformNew, platformDup, platformFail, firstError);
+                }
+                for (Map.Entry<String, String> rival : rivalIds.entrySet()) {
+                    pullProduct(route.get(), rival.getValue(), rival.getKey(), true, project.getId(), job, jobId,
+                            platformNew, platformDup, platformFail, firstError);
+                }
+                inserted += platformNew[0];
+                duplicate += platformDup[0];
+                fail += platformFail[0];
+                String line;
+                if (platformNew[0] + platformDup[0] == 0 && platformFail[0] > 0) {
+                    line = platformLabel(platform) + " 没写进系统，丢掉 " + platformFail[0] + " 条，这次不记花费";
+                } else {
+                    line = platformLabel(platform) + " " + (platformNew[0] + platformDup[0]) + " 条"
+                            + (platformNew[0] > 0 ? "，新增 " + platformNew[0] : "，已是最新");
+                    if (!rivalIds.isEmpty()) {
+                        line += "，含竞品";
+                    }
+                    if (platformFail[0] > 0) {
+                        line += "，丢掉 " + platformFail[0] + " 条，没写进的那次不记花费";
                     }
                 }
-                notes.add(platformLabel(platform) + " " + (platformNew + platformDup) + " 条"
-                        + (platformNew > 0 ? "，新增 " + platformNew : "，已是最新")
-                        + (platformFail > 0 ? "，丢掉 " + platformFail : ""));
+                if (platformFail[0] > 0 && firstError[0] != null) {
+                    line += "（" + firstError[0] + "）";
+                }
+                notes.add(line);
                 job.setSuccessRows(inserted);
                 job.setFailRows(fail);
                 job.setTotalRows(inserted + duplicate + fail);
@@ -270,7 +300,9 @@ public class ChannelSyncService {
                 job.setMessage("已从数据服务同步，新增 " + inserted + " 条"
                         + (skipped > 0 ? "；部分平台已跳过" : ""));
             } else {
-                job.setMessage("新增 " + inserted + " 条，丢掉 " + fail + " 条");
+                job.setMessage(notes.isEmpty()
+                        ? "新增 " + inserted + " 条，丢掉 " + fail + " 条"
+                        : String.join("；", notes));
             }
             importJobMapper.updateById(job);
         } catch (BizException e) {
@@ -282,6 +314,29 @@ public class ChannelSyncService {
             job.setMessage("同步没有完成，请稍后重试");
             importJobMapper.updateById(job);
         }
+    }
+
+    @EventListener(ApplicationReadyEvent.class)
+    public void releaseInterruptedJobs() {
+        List<ImportJob> stuck = importJobMapper.selectList(new LambdaQueryWrapper<ImportJob>()
+                .in(ImportJob::getStatus, List.of("PENDING", "IMPORTING"))
+                .lt(ImportJob::getUpdatedAt, LocalDateTime.now().minusSeconds(15)));
+        for (ImportJob job : stuck) {
+            String message = "SYNC".equals(job.getType())
+                    ? "同步中断了，请再点一次"
+                    : "导入中断了，请重新上传";
+            failIfUnfinished(job.getId(), message);
+        }
+    }
+
+    private void failIfUnfinished(Long jobId, String message) {
+        ImportJob job = importJobMapper.selectById(jobId);
+        if (job == null || "READY".equals(job.getStatus()) || "FAILED".equals(job.getStatus())) {
+            return;
+        }
+        job.setStatus("FAILED");
+        job.setMessage(message);
+        importJobMapper.updateById(job);
     }
 
     private void runSample(Long jobId, List<String> platforms) {
@@ -352,7 +407,18 @@ public class ChannelSyncService {
     }
 
     private static boolean isOverseas(String platform) {
-        return "amazon".equals(platform) || "shopee".equals(platform);
+        return "amazon".equals(platform);
+    }
+
+    private boolean overseasReady(Project project, ProjectDelivery delivery, String platform) {
+        if (delivery != null && delivery.isOverseas()) {
+            return true;
+        }
+        Map<String, String> products = channelProductsOf(project);
+        if (StringUtils.hasText(products.get(platform))) {
+            return true;
+        }
+        return hasCompetitorProduct(project, platform);
     }
 
     private ProjectDelivery deliveryOf(Project project) {
@@ -365,6 +431,81 @@ public class ChannelSyncService {
         } catch (Exception e) {
             return ProjectDelivery.defaults();
         }
+    }
+
+    private void pullProduct(
+            DataSourceFetchService.Route route,
+            String productId,
+            String productName,
+            boolean forceName,
+            Long projectId,
+            ImportJob job,
+            Long jobId,
+            int[] platformNew,
+            int[] platformDup,
+            int[] platformFail,
+            String[] firstError
+    ) {
+        dataSourceFetchService.pull(
+                route, productId, productName, projectId, jobId,
+                rows -> {
+                    int saved = 0;
+                    for (ReviewImportRow row : rows) {
+                        if (forceName && StringUtils.hasText(productName)) {
+                            row.setProductName(productName);
+                        }
+                        try {
+                            ImportService.WriteResult result = importService.writeRow(job, row);
+                            if (result == ImportService.WriteResult.INSERTED) {
+                                platformNew[0]++;
+                            } else {
+                                platformDup[0]++;
+                            }
+                            saved++;
+                        } catch (Exception e) {
+                            platformFail[0]++;
+                            if (firstError[0] == null && e.getMessage() != null) {
+                                firstError[0] = e.getMessage();
+                            }
+                        }
+                    }
+                    return saved;
+                }
+        );
+    }
+
+    private boolean hasCompetitorProduct(Project project, String platform) {
+        return !competitorIdsOf(project, platform).isEmpty();
+    }
+
+    private Map<String, String> competitorIdsOf(Project project, String platform) {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (project == null || !StringUtils.hasText(project.getCompetitorChannelProducts()) || !StringUtils.hasText(platform)) {
+            return out;
+        }
+        try {
+            Map<String, Map<String, String>> raw = objectMapper.readValue(
+                    project.getCompetitorChannelProducts(), new TypeReference<>() {
+                    });
+            if (raw == null) {
+                return out;
+            }
+            for (Map.Entry<String, Map<String, String>> entry : raw.entrySet()) {
+                if (!StringUtils.hasText(entry.getKey()) || entry.getValue() == null) {
+                    continue;
+                }
+                String id = entry.getValue().get(platform);
+                if (!StringUtils.hasText(id)) {
+                    id = entry.getValue().get(platform.toLowerCase());
+                }
+                if (StringUtils.hasText(id)) {
+                    out.put(entry.getKey().trim(), id.trim());
+                }
+            }
+        } catch (Exception ignored) {
+            return out;
+        }
+        return out;
     }
 
     private Map<String, String> channelProductsOf(Project project) {

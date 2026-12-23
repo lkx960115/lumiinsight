@@ -22,6 +22,7 @@ public class ProjectView {
     private List<String> keywords;
     private List<String> platforms;
     private Map<String, String> channelProducts;
+    private Map<String, Map<String, String>> competitorChannelProducts;
     private LocalDate timeStart;
     private LocalDate timeEnd;
     private Long ownerId;

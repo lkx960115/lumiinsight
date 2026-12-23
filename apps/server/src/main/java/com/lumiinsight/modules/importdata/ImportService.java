@@ -434,6 +434,20 @@ public class ImportService {
             return fromOffset;
         }
         String v = trimmed.replace("T", " ");
+        LocalDateTime chinese = parseChineseTime(v);
+        if (chinese != null) {
+            return chinese;
+        }
+        if (v.matches("\\d{10,13}")) {
+            try {
+                long epoch = Long.parseLong(v);
+                if (v.length() <= 10) {
+                    epoch *= 1000L;
+                }
+                return java.time.Instant.ofEpochMilli(epoch).atZone(zone).toLocalDateTime();
+            } catch (Exception ignored) {
+            }
+        }
         if (v.matches("\\d{5}(\\.\\d+)?")) {
             try {
                 double serial = Double.parseDouble(v);
@@ -460,6 +474,27 @@ public class ImportService {
         } catch (Exception e) {
             throw new IllegalArgumentException("时间「" + raw + "」无法识别。请用 2026-04-01 12:00 这种格式");
         }
+    }
+
+    /** 淘宝评价时间是「2026年10月23日 09:50」，认不出就会整条丢掉。 */
+    private static LocalDateTime parseChineseTime(String raw) {
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("^(\\d{4})年(\\d{1,2})月(\\d{1,2})日(?:\\s+(\\d{1,2}):(\\d{2})(?::(\\d{2}))?)?$")
+                .matcher(raw);
+        if (!matcher.matches()) {
+            return null;
+        }
+        int hour = matcher.group(4) == null ? 0 : Integer.parseInt(matcher.group(4));
+        int minute = matcher.group(5) == null ? 0 : Integer.parseInt(matcher.group(5));
+        int second = matcher.group(6) == null ? 0 : Integer.parseInt(matcher.group(6));
+        return LocalDateTime.of(
+                Integer.parseInt(matcher.group(1)),
+                Integer.parseInt(matcher.group(2)),
+                Integer.parseInt(matcher.group(3)),
+                hour,
+                minute,
+                second
+        );
     }
 
     /** 带时区的时间转到该平台当地墙钟，月份按当地算 */

@@ -17,7 +17,7 @@ public class ProjectDelivery {
     /** lighting / appliance / personal_care */
     @Builder.Default
     private List<String> packs = new ArrayList<>(List.of("lighting"));
-    /** 海外档：亚马逊 / Shopee */
+    /** 海外档：亚马逊 */
     @Builder.Default
     private boolean overseas = false;
 

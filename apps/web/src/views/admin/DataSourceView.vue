@@ -4,7 +4,7 @@
       <div>
         <h2>数据服务</h2>
         <p class="muted">
-          第三方按条计费取数。评价原文从服务商拉，Token 加密保存，页面只显示后四位。项目里点同步才会拉；花费达到日预算当天就停。
+          第三方按次计费取数。一次调用里通常有多条评价。评价原文从服务商拉，Token 加密保存，页面只显示后四位。项目里点同步才会拉；花费达到日预算当天就停。
         </p>
       </div>
       <div class="page-actions">
@@ -16,7 +16,7 @@
     <div class="product-section" style="margin-top: 0">
       <h3>联调准备</h3>
       <div class="panel" style="padding: 16px 20px">
-        <p class="muted">真拉前按这个顺序核一遍。测连通会按条计费；通过后再到项目里填商品ID并同步。</p>
+        <p class="muted">真拉前按这个顺序核一遍。测连通会按一次调用计费；通过后再到项目里填商品ID并同步。</p>
         <div class="overview-stats">
           <div v-for="item in readiness" :key="item.label" class="overview-stat">
             <strong class="status-text" :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok ? '已齐' : '待做' }}</strong>
@@ -33,7 +33,7 @@
         <el-table-column label="名称" min-width="180">
           <template #default="{ row }">
             <div>{{ row.name }}</div>
-            <p class="cell-note">{{ row.remark || '按条计费' }}</p>
+            <p class="cell-note">{{ row.remark || '按次计费' }}</p>
           </template>
         </el-table-column>
         <el-table-column label="接口地址" min-width="220">
@@ -44,7 +44,7 @@
         </el-table-column>
         <el-table-column label="单价与预算" min-width="170">
           <template #default="{ row }">
-            <div>{{ money(row.pricePerItem) }} / 条</div>
+            <div>{{ money(row.pricePerItem) }} / 次</div>
             <p class="cell-note">日预算 {{ row.dailyBudgetYuan > 0 ? money(row.dailyBudgetYuan) + ' 元' : '不限' }}</p>
           </template>
         </el-table-column>
@@ -130,9 +130,8 @@
           <span class="ds-mono">/api/taobao/get-item-comment/v3</span>、抖音
           <span class="ds-mono">/api/douyin-ec/get-item-comments/v1</span>、小红书
           <span class="ds-mono">/api/xiaohongshu/get-note-comment/v2</span>、亚马逊
-          <span class="ds-mono">/api/amazon/product-top-reviews-v1</span>、Shopee
-          <span class="ds-mono">/api/shopee/item-reviews-v1</span>）。
-          填完点「测连通」真拉第 1 页；列表路径或字段不对时，可按样例一键改映射。测一次按条计费，通常几分钱。
+          <span class="ds-mono">/api/amazon/get-product-top-reviews/v1</span>）。
+          填完点「测连通」真拉第 1 页；列表路径或字段不对时，可按样例一键改映射。测一次按调用计费。
         </p>
         <p class="muted">
           评价ID 必须稳定，否则同一批评论每天重复拉、重复扣钱。列表路径和字段映射都在「配平台」里改，换服务商只改配置，不用改代码。
@@ -158,8 +157,8 @@
           />
         </el-form-item>
         <el-form-item label="单价">
-          <el-input v-model="pForm.pricePerItem" placeholder="0.015" style="width: 160px" />
-          <span class="muted" style="margin-left: 8px">元/条，用于算花费</span>
+          <el-input v-model="pForm.pricePerItem" placeholder="0.2" style="width: 160px" />
+          <span class="muted" style="margin-left: 8px">元/次。按供应商每次调用的扣费填，不是每条评论</span>
         </el-form-item>
         <el-form-item label="日预算">
           <el-input v-model="pForm.dailyBudgetYuan" placeholder="50" style="width: 160px" />
@@ -181,7 +180,7 @@
           <el-switch v-model="pForm.enabled" :active-value="1" :inactive-value="0" />
         </el-form-item>
         <el-form-item label="备注">
-          <el-input v-model="pForm.remark" placeholder="如：各平台评价，按条计费" />
+          <el-input v-model="pForm.remark" placeholder="如：各平台评价，按次计费" />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -194,7 +193,7 @@
       <div v-if="currentProvider?.channels?.length" class="ds-existing">
         <span class="muted">已配通道（点一条可直接改）：</span>
         <el-tag
-          v-for="c in currentProvider.channels"
+          v-for="c in visibleChannels"
           :key="c.id"
           class="ds-tag"
           effect="plain"
@@ -254,7 +253,7 @@
     </el-dialog>
 
     <el-dialog v-model="tVisible" title="测连通" width="600px">
-      <p class="muted">会用第 1 页真拉一次。这次调用按条计费，只用来确认 Token 和字段对不对。</p>
+      <p class="muted">会用第 1 页真拉一次。这次按一次调用计费，只用来确认 Token 和字段对不对。</p>
       <el-form label-width="88px">
         <el-form-item label="平台">
           <el-select v-model="tForm.platform" style="width: 100%" placeholder="选择平台">
@@ -330,7 +329,6 @@ const PLATFORMS = [
   { code: 'douyin', name: '抖音' },
   { code: 'xiaohongshu', name: '小红书' },
   { code: 'amazon', name: '亚马逊' },
-  { code: 'shopee', name: 'Shopee' },
 ]
 
 const JUSTONE_PRESETS: Record<
@@ -406,30 +404,16 @@ const JUSTONE_PRESETS: Record<
     pageSize: 20,
   },
   amazon: {
-    endpointPath: '/api/amazon/product-top-reviews-v1',
-    requestTemplate: 'asin=${productId}&page=${page}',
-    itemsPath: '$.data',
+    endpointPath: '/api/amazon/get-product-top-reviews/v1',
+    requestTemplate: 'asin=${productId}&country=US',
+    itemsPath: '$.data.reviews',
     mapping: {
-      reviewId: '$.id',
-      content: '$.body',
-      reviewTime: '$.date',
-      likeCount: '$.helpfulVotes',
-      productId: '$.asin',
-      sourceUrl: '$.url',
-    },
-    pageSize: 10,
-  },
-  shopee: {
-    endpointPath: '/api/shopee/item-reviews-v1',
-    requestTemplate: 'itemId=${productId}&page=${page}',
-    itemsPath: '$.data',
-    mapping: {
-      reviewId: '$.id',
-      content: '$.comment',
-      reviewTime: '$.ctime',
-      likeCount: '$.like_count',
-      productId: '$.itemid',
-      sourceUrl: '$.url',
+      reviewId: '$.review_id',
+      content: '$.review_comment',
+      reviewTime: '$.review_date',
+      likeCount: '$.helpful_votes',
+      productId: '$.reviewed_product_asin',
+      sourceUrl: '$.review_link',
     },
     pageSize: 20,
   },
@@ -442,14 +426,14 @@ function emptyProvider() {
     baseUrl: 'https://api.justoneapi.com',
     apiKey: '',
     protocol: 'HTTP_JSON',
-    pricePerItem: 0.015,
+    pricePerItem: 0.2,
     dailyBudgetYuan: 50,
     dailyItemLimit: 5000,
     maxPagesPerRun: 20,
     timeoutMs: 120000,
     maxRetry: 1,
     enabled: 1,
-    remark: '各平台评价，按条计费',
+    remark: '各平台评价，按次计费',
   }
 }
 
@@ -518,6 +502,10 @@ const canApplySuggestion = computed(() => {
 const pForm = reactive<any>(emptyProvider())
 const cForm = reactive<any>(emptyChannel())
 const tForm = reactive<any>({ platform: 'jd', productId: '' })
+
+const visibleChannels = computed(() =>
+  (currentProvider.value?.channels || []).filter((item: any) => item.platform !== 'shopee'),
+)
 
 const testablePlatforms = computed(() => {
   const list = currentProvider.value?.channels || []

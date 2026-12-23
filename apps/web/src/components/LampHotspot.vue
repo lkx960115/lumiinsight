@@ -28,7 +28,6 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
 type Issue = { key: string; name?: string; aspect?: string; count?: number; title?: string; quote?: string }
 
@@ -51,14 +50,12 @@ type ZoneDef = {
 }
 
 const ZONES: ZoneDef[] = [
-  { id: 'mount', label: '安装', aspects: ['安装'], anchor: { x: 0.05, y: 0.98, z: 0.15 } },
-  { id: 'shade', label: '外观', aspects: ['外观'], anchor: { x: -0.92, y: 0.55, z: 0.2 } },
-  { id: 'light', label: '光源', aspects: ['色温', '亮度', '频闪'], anchor: { x: 0.15, y: 0.08, z: 0.55 } },
-  { id: 'body', label: '质量', aspects: ['质量'], anchor: { x: 0.88, y: 0.62, z: 0.25 } },
-  { id: 'service', label: '服务', aspects: ['售后', '物流', '价格'], anchor: { x: -0.35, y: 0.12, z: -0.75 } },
+  { id: 'mount', label: '安装', aspects: ['安装'], anchor: { x: 0.08, y: 0.92, z: 0.82 } },
+  { id: 'shade', label: '外观', aspects: ['外观'], anchor: { x: -0.9, y: 0.4, z: 0.08 } },
+  { id: 'light', label: '光源', aspects: ['色温', '亮度', '频闪'], anchor: { x: 0.02, y: 0.12, z: 0.02 } },
+  { id: 'body', label: '质量', aspects: ['质量'], anchor: { x: 0.88, y: 0.45, z: -0.12 } },
+  { id: 'service', label: '服务', aspects: ['售后', '物流', '价格'], anchor: { x: -0.22, y: 0.18, z: -0.86 } },
 ]
-
-const MODEL_URL = '/models/ceiling-lamp/flush-mount-ceiling-light.glb'
 
 type MarkerBundle = {
   root: THREE.Group
@@ -128,38 +125,37 @@ function placeMarkers(box: THREE.Box3) {
   box.getSize(size)
   box.getCenter(center)
   const soft = new THREE.Color(cssVar('--ink-soft', '#6f7c74'))
-  const markR = Math.max(Math.max(size.x, size.z) * 0.028, 0.018)
+  const markR = Math.max(Math.max(size.x, size.z) * 0.018, 0.012)
   for (const zone of ZONES) {
     const group = new THREE.Group()
-    const x = center.x + zone.anchor.x * size.x * 0.52
-    const y = box.min.y + zone.anchor.y * Math.max(size.y, 0.08)
-    const z = center.z + zone.anchor.z * size.z * 0.52
+    const x = center.x + zone.anchor.x * size.x * 0.46
+    const y = box.min.y - markR * 0.35
+    const z = center.z + zone.anchor.z * size.z * 0.46
     group.position.set(x, y, z)
 
     const core = new THREE.Mesh(
-      new THREE.SphereGeometry(markR, 24, 18),
+      new THREE.SphereGeometry(markR * 0.55, 20, 14),
       new THREE.MeshPhysicalMaterial({
         color: soft,
         emissive: soft,
-        emissiveIntensity: 0.2,
-        roughness: 0.25,
-        metalness: 0.1,
+        emissiveIntensity: 0.35,
+        roughness: 0.3,
+        metalness: 0.05,
         transparent: true,
         opacity: 0.95,
       })
     )
     const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(markR * 1.75, markR * 0.22, 12, 36),
-      new THREE.MeshPhysicalMaterial({
+      new THREE.RingGeometry(markR * 1.15, markR * 1.55, 32),
+      new THREE.MeshBasicMaterial({
         color: soft,
-        emissive: soft,
-        emissiveIntensity: 0.15,
-        roughness: 0.35,
-        metalness: 0.2,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.9,
+        side: THREE.DoubleSide,
+        depthWrite: false,
       })
     )
+    ring.rotation.x = Math.PI / 2
     const hit = new THREE.Mesh(
       new THREE.SphereGeometry(markR * 2.6, 16, 12),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
@@ -197,7 +193,7 @@ function syncMarkers() {
     const bundle = markers.get(spot.id)
     if (!bundle) continue
     const coreMat = bundle.core.material as THREE.MeshPhysicalMaterial
-    const ringMat = bundle.ring.material as THREE.MeshPhysicalMaterial
+    const ringMat = bundle.ring.material as THREE.MeshBasicMaterial
     let color = soft
     let intensity = 0.12
     let scale = 0.92
@@ -214,8 +210,7 @@ function syncMarkers() {
     coreMat.emissive.copy(color)
     coreMat.emissiveIntensity = intensity
     ringMat.color.copy(color)
-    ringMat.emissive.copy(color)
-    ringMat.emissiveIntensity = intensity * 0.7
+    ringMat.opacity = spot.picked || spot.active ? 0.95 : 0.55
     bundle.root.scale.setScalar(scale)
     if (spot.id === 'light' && (spot.active || spot.picked)) lightOn = true
   }
@@ -302,18 +297,61 @@ function disposeScene() {
   markers.clear()
 }
 
-function prepareModel(root: THREE.Object3D) {
-  root.traverse((obj) => {
+/** 客厅圆形超薄吸顶灯：白亚克力罩 + 香槟金属圈。形态对齐欧普、雷士常见客厅灯，不使用品牌模型。 */
+function buildPanelLamp() {
+  const group = new THREE.Group()
+  const housing = new THREE.MeshPhysicalMaterial({
+    color: '#f3f0e8',
+    roughness: 0.38,
+    metalness: 0.22,
+    clearcoat: 0.18,
+    clearcoatRoughness: 0.4,
+  })
+  const metal = new THREE.MeshPhysicalMaterial({
+    color: '#c6b294',
+    roughness: 0.26,
+    metalness: 0.92,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.22,
+  })
+  const diffuser = new THREE.MeshPhysicalMaterial({
+    color: '#fff7ee',
+    emissive: new THREE.Color('#ffe7c2'),
+    emissiveIntensity: 1.05,
+    roughness: 0.58,
+    metalness: 0,
+  })
+  const plate = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 0.012, 64), housing)
+  plate.position.y = -0.006
+  const can = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.488, 0.042, 96), housing)
+  can.position.y = -0.028
+  const bezel = new THREE.Mesh(new THREE.TorusGeometry(0.486, 0.016, 20, 128), metal)
+  bezel.rotation.x = Math.PI / 2
+  bezel.position.y = -0.046
+  const face = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.008, 96), diffuser)
+  face.position.y = -0.044
+  const guide = new THREE.Mesh(
+    new THREE.TorusGeometry(0.4, 0.0035, 10, 96),
+    new THREE.MeshPhysicalMaterial({
+      color: '#fff4df',
+      emissive: new THREE.Color('#ffe1b0'),
+      emissiveIntensity: 0.7,
+      roughness: 0.4,
+      metalness: 0.1,
+    })
+  )
+  guide.rotation.x = Math.PI / 2
+  guide.position.y = -0.05
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.006, 32), metal)
+  cap.position.y = -0.05
+  group.add(plate, can, bezel, face, guide, cap)
+  group.traverse((obj) => {
     const mesh = obj as THREE.Mesh
     if (!mesh.isMesh) return
     mesh.castShadow = true
     mesh.receiveShadow = true
-    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
-    for (const mat of mats) {
-      const m = mat as THREE.MeshStandardMaterial
-      if (m && 'envMapIntensity' in m) m.envMapIntensity = 1.05
-    }
   })
+  return group
 }
 
 function boot() {
@@ -391,43 +429,28 @@ function boot() {
     clock.start()
     animate()
 
-    const loader = new GLTFLoader()
-    loader.load(
-      MODEL_URL,
-      (gltf) => {
-        if (disposed || !scene) return
-        const model = gltf.scene
-        prepareModel(model)
-        const box = new THREE.Box3().setFromObject(model)
-        const size = new THREE.Vector3()
-        box.getSize(size)
-        // 按盘径放大，贴顶矮罩
-        const target = 1.45
-        const scale = target / Math.max(size.x, size.z, 0.001)
-        model.scale.setScalar(scale)
-        const scaled = new THREE.Box3().setFromObject(model)
-        const center = new THREE.Vector3()
-        scaled.getCenter(center)
-        model.position.sub(center)
-        // 顶面贴天花
-        const after = new THREE.Box3().setFromObject(model)
-        model.position.y -= after.max.y
-        ceiling.position.y = 0.002
-        const finalBox = new THREE.Box3().setFromObject(model)
-        beamLight!.position.set(0, finalBox.min.y - 0.08, 0)
-        scene.add(model)
-        lampRoot = model
-        placeMarkers(finalBox)
-        fitCamera(finalBox)
-        syncMarkers()
-        loading.value = false
-      },
-      undefined,
-      () => {
-        failed.value = true
-        loading.value = false
-      }
-    )
+    const model = buildPanelLamp()
+    const box = new THREE.Box3().setFromObject(model)
+    const size = new THREE.Vector3()
+    box.getSize(size)
+    const target = 1.45
+    const scale = target / Math.max(size.x, size.z, 0.001)
+    model.scale.setScalar(scale)
+    const scaled = new THREE.Box3().setFromObject(model)
+    const center = new THREE.Vector3()
+    scaled.getCenter(center)
+    model.position.sub(center)
+    const after = new THREE.Box3().setFromObject(model)
+    model.position.y -= after.max.y
+    ceiling.position.y = 0.002
+    const finalBox = new THREE.Box3().setFromObject(model)
+    beamLight.position.set(0, finalBox.min.y - 0.08, 0)
+    scene.add(model)
+    lampRoot = model
+    placeMarkers(finalBox)
+    fitCamera(finalBox)
+    syncMarkers()
+    loading.value = false
   } catch {
     failed.value = true
     loading.value = false

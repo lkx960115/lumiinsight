@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>项目</h2>
-        <p class="muted">按品牌、型号看评论洞察。同步京东、淘宝、抖音、小红书，也可开海外档接亚马逊、Shopee。</p>
+        <p class="muted">按品牌、型号看评论洞察。可同步京东、淘宝、抖音、小红书和亚马逊。</p>
       </div>
       <div class="page-actions">
         <el-button text @click="load">刷新</el-button>
@@ -82,28 +82,26 @@
           <el-checkbox v-model="form.delivery.lighting" disabled>灯具包</el-checkbox>
           <el-checkbox v-model="form.delivery.appliance">家电包</el-checkbox>
           <el-checkbox v-model="form.delivery.personalCare">个护包</el-checkbox>
-          <el-checkbox v-model="form.delivery.overseas">海外档</el-checkbox>
+          <el-checkbox v-model="form.delivery.overseas" @change="onOverseasChange">海外档</el-checkbox>
         </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
         <el-form-item label="竞品"><el-input v-model="competitorsText" placeholder="例如星辉竞品灯" /></el-form-item>
         <el-form-item label="关键词"><el-input v-model="keywordsText" placeholder="逗号分隔" /></el-form-item>
         <el-form-item label="平台">
-          <el-checkbox-group v-model="form.platforms">
+          <el-checkbox-group v-model="form.platforms" @change="onPlatformsChange">
             <el-checkbox label="xiaohongshu">小红书</el-checkbox>
             <el-checkbox label="jd">京东</el-checkbox>
             <el-checkbox label="taobao">淘宝</el-checkbox>
             <el-checkbox label="douyin">抖音</el-checkbox>
-            <el-checkbox label="amazon" :disabled="!form.delivery.overseas">亚马逊</el-checkbox>
-            <el-checkbox label="shopee" :disabled="!form.delivery.overseas">Shopee</el-checkbox>
+            <el-checkbox label="amazon">亚马逊</el-checkbox>
           </el-checkbox-group>
         </el-form-item>
         <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item v-if="form.delivery.overseas" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item v-if="form.delivery.overseas" label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="overseasOn" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="visible = false">取消</el-button>
@@ -157,7 +155,6 @@ const emptyChannelProducts = () => ({
   douyin: '',
   xiaohongshu: '',
   amazon: '',
-  shopee: '',
 })
 const emptyDelivery = () => ({
   lighting: true,
@@ -181,6 +178,22 @@ const allowedPacks = computed(() => {
   if (form.delivery.personalCare) codes.add('personal_care')
   return packs.value.filter((row) => codes.has(row.code))
 })
+const overseasOn = computed(() =>
+  !!form.delivery.overseas
+  || (form.platforms || []).includes('amazon'),
+)
+
+function onPlatformsChange() {
+  if ((form.platforms || []).includes('amazon')) {
+    form.delivery.overseas = true
+  }
+}
+
+function onOverseasChange() {
+  if (!form.delivery.overseas) {
+    form.platforms = (form.platforms || []).filter((code: string) => code !== 'amazon')
+  }
+}
 
 function defaultPackId() {
   const lighting = packs.value.find((row) => row.code === 'lighting')
@@ -201,7 +214,7 @@ function deliveryPayload() {
   const list = ['lighting']
   if (form.delivery.appliance) list.push('appliance')
   if (form.delivery.personalCare) list.push('personal_care')
-  return { packs: list, overseas: !!form.delivery.overseas }
+  return { packs: list, overseas: overseasOn.value }
 }
 
 async function loadPacks() {
@@ -257,10 +270,12 @@ function openEdit(row?: any) {
       douyin: products.douyin || '',
       xiaohongshu: products.xiaohongshu || '',
       amazon: products.amazon || '',
-      shopee: products.shopee || '',
     }
-    if (!form.delivery.overseas) {
-      form.platforms = (form.platforms || []).filter((code: string) => code !== 'amazon' && code !== 'shopee')
+    form.platforms = (form.platforms || []).filter((code: string) => code !== 'shopee')
+    if ((form.platforms || []).includes('amazon')) {
+      form.delivery.overseas = true
+    } else if (!form.delivery.overseas) {
+      form.platforms = (form.platforms || []).filter((code: string) => code !== 'amazon')
     }
     competitorsText.value = (row.competitors || []).join(',')
     keywordsText.value = (row.keywords || []).join(',')
@@ -300,9 +315,9 @@ async function save() {
       taobao: form.channelProducts?.taobao || '',
       douyin: form.channelProducts?.douyin || '',
       xiaohongshu: form.channelProducts?.xiaohongshu || '',
-      amazon: form.delivery.overseas ? (form.channelProducts?.amazon || '') : '',
-      shopee: form.delivery.overseas ? (form.channelProducts?.shopee || '') : '',
+      amazon: overseasOn.value ? (form.channelProducts?.amazon || '') : '',
     },
+    competitorChannelProducts: form.id ? (form.competitorChannelProducts || {}) : {},
   }
   if (form.id) await http.put(`/projects/${form.id}`, payload)
   else {

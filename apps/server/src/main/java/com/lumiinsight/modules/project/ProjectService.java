@@ -225,11 +225,17 @@ public class ProjectService {
         return visibleProjectIds(SecurityUtils.requireUser().getUserId());
     }
 
-    public Project requireVisible(Long id) {
+    /** 后台任务用：只确认项目还在。权限已在提交任务的请求里核过，线程里没有登录人。 */
+    public Project requireExisting(Long id) {
         Project project = projectMapper.selectById(id);
         if (project == null) {
             throw BizException.of("NOT_FOUND", "项目不存在");
         }
+        return project;
+    }
+
+    public Project requireVisible(Long id) {
+        Project project = requireExisting(id);
         if (SecurityUtils.isAdmin()) {
             return project;
         }
@@ -279,7 +285,6 @@ public class ProjectService {
         }
         project.setAspectPackId(pack.getId());
         project.setCategory(pack.getName());
-        project.setDeliveryJson(writeDelivery(delivery));
         project.setBrand(req.getBrand());
         project.setMainModel(req.getMainModel());
         project.setCompetitors(writeJson(req.getCompetitors()));
@@ -288,15 +293,91 @@ public class ProjectService {
         Map<String, String> products = req.getChannelProducts() == null
                 ? new LinkedHashMap<>()
                 : new LinkedHashMap<>(req.getChannelProducts());
+        if (hasOverseasChoice(platforms, products)) {
+            delivery.setOverseas(true);
+        }
+        project.setDeliveryJson(writeDelivery(delivery));
+        platforms.removeIf(code -> "shopee".equalsIgnoreCase(code));
+        products.remove("shopee");
         if (!delivery.isOverseas()) {
-            platforms.removeIf(code -> "amazon".equalsIgnoreCase(code) || "shopee".equalsIgnoreCase(code));
+            platforms.removeIf(code -> "amazon".equalsIgnoreCase(code));
             products.remove("amazon");
-            products.remove("shopee");
         }
         project.setPlatforms(writeJson(platforms));
         project.setChannelProducts(writeMap(products));
+        Map<String, Map<String, String>> competitorProducts = req.getCompetitorChannelProducts() != null
+                ? req.getCompetitorChannelProducts()
+                : readNestedMap(project.getCompetitorChannelProducts());
+        project.setCompetitorChannelProducts(writeNestedMap(competitorProducts, req.getCompetitors(), delivery.isOverseas()));
         project.setTimeStart(req.getTimeStart());
         project.setTimeEnd(req.getTimeEnd());
+    }
+
+    @Transactional
+    public ProjectView fillProductId(Long id, String target, String competitorName, String platform, String productId) {
+        Project project = requireVisible(id);
+        if (!SecurityUtils.isAdmin() && !project.getOwnerId().equals(SecurityUtils.requireUser().getUserId())) {
+            throw BizException.of("FORBIDDEN", "只有负责人可以修改项目");
+        }
+        String code = platform == null ? "" : platform.trim().toLowerCase();
+        String pid = productId == null ? "" : productId.trim();
+        if (!StringUtils.hasText(code) || !StringUtils.hasText(pid)) {
+            throw BizException.of("VALIDATION_ERROR", "请选择平台并填入商品ID");
+        }
+        ProjectDelivery delivery = readDelivery(project.getDeliveryJson());
+        if ("shopee".equals(code)) {
+            throw BizException.of("VALIDATION_ERROR", "当前先不接 Shopee");
+        }
+        if ("amazon".equals(code)) {
+            if (!delivery.isOverseas()) {
+                delivery.setOverseas(true);
+                project.setDeliveryJson(writeDelivery(delivery));
+            }
+            List<String> platforms = new ArrayList<>(readJson(project.getPlatforms()));
+            if (platforms.stream().noneMatch(code::equalsIgnoreCase)) {
+                platforms.add(code);
+                project.setPlatforms(writeJson(platforms));
+            }
+        }
+        if ("competitor".equals(target)) {
+            String name = competitorName == null ? "" : competitorName.trim();
+            if (!StringUtils.hasText(name)) {
+                throw BizException.of("VALIDATION_ERROR", "请填写竞品名称");
+            }
+            List<String> competitors = new ArrayList<>(readJson(project.getCompetitors()));
+            if (competitors.stream().noneMatch(name::equals)) {
+                competitors.add(name);
+                project.setCompetitors(writeJson(competitors));
+            }
+            Map<String, Map<String, String>> nested = readNestedMap(project.getCompetitorChannelProducts());
+            Map<String, String> row = new LinkedHashMap<>(nested.getOrDefault(name, Map.of()));
+            row.put(code, pid);
+            nested.put(name, row);
+            project.setCompetitorChannelProducts(writeNestedMap(nested, competitors, delivery.isOverseas()));
+        } else {
+            Map<String, String> products = new LinkedHashMap<>(readMap(project.getChannelProducts()));
+            products.put(code, pid);
+            project.setChannelProducts(writeMap(products));
+        }
+        projectMapper.updateById(project);
+        auditService.record("project.update", "project", project.getName());
+        return toView(project);
+    }
+
+    private static boolean hasOverseasChoice(List<String> platforms, Map<String, String> products) {
+        if (platforms != null) {
+            for (String code : platforms) {
+                if ("amazon".equalsIgnoreCase(code)) {
+                    return true;
+                }
+            }
+        }
+        if (products != null) {
+            if (StringUtils.hasText(products.get("amazon"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private ProjectView toView(Project p) {
@@ -317,8 +398,9 @@ public class ProjectService {
                 .mainModel(p.getMainModel())
                 .competitors(readJson(p.getCompetitors()))
                 .keywords(readJson(p.getKeywords()))
-                .platforms(readJson(p.getPlatforms()))
+                .platforms(readJson(p.getPlatforms()).stream().filter(code -> !"shopee".equalsIgnoreCase(code)).toList())
                 .channelProducts(readMap(p.getChannelProducts()))
+                .competitorChannelProducts(readNestedMap(p.getCompetitorChannelProducts()))
                 .timeStart(p.getTimeStart())
                 .timeEnd(p.getTimeEnd())
                 .ownerId(p.getOwnerId())
@@ -394,6 +476,61 @@ public class ProjectService {
             return raw == null ? Map.of() : raw;
         } catch (Exception e) {
             return Map.of();
+        }
+    }
+
+    private Map<String, Map<String, String>> readNestedMap(String json) {
+        if (json == null || json.isBlank()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            Map<String, Map<String, String>> raw = objectMapper.readValue(json, new TypeReference<>() {
+            });
+            return raw == null ? new LinkedHashMap<>() : new LinkedHashMap<>(raw);
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    private String writeNestedMap(
+            Map<String, Map<String, String>> map,
+            List<String> competitors,
+            boolean overseas
+    ) {
+        try {
+            Map<String, Map<String, String>> cleaned = new LinkedHashMap<>();
+            List<String> allowed = competitors == null ? List.of() : competitors.stream()
+                    .filter(StringUtils::hasText)
+                    .map(String::trim)
+                    .toList();
+            if (map != null) {
+                for (Map.Entry<String, Map<String, String>> entry : map.entrySet()) {
+                    if (!StringUtils.hasText(entry.getKey()) || entry.getValue() == null) {
+                        continue;
+                    }
+                    String name = entry.getKey().trim();
+                    if (!allowed.isEmpty() && allowed.stream().noneMatch(name::equals)) {
+                        continue;
+                    }
+                    Map<String, String> row = new LinkedHashMap<>();
+                    for (Map.Entry<String, String> item : entry.getValue().entrySet()) {
+                        if (!StringUtils.hasText(item.getKey()) || !StringUtils.hasText(item.getValue())) {
+                            continue;
+                        }
+                        String code = item.getKey().trim().toLowerCase();
+                        if ("shopee".equals(code) || (!overseas && "amazon".equals(code))) {
+                            continue;
+                        }
+                        row.put(code, item.getValue().trim());
+                    }
+                    if (!row.isEmpty()) {
+                        cleaned.put(name, row);
+                    }
+                }
+            }
+            return objectMapper.writeValueAsString(cleaned);
+        } catch (Exception e) {
+            return "{}";
         }
     }
 }

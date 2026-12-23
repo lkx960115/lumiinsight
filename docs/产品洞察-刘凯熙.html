@@ -84,9 +84,15 @@
   }
   .facet {
     padding: 8px 14px; border-radius: 999px;
-    background: rgba(8, 9, 13, 0.62);
-    color: var(--ink); font-family: var(--serif);
+    background: rgba(244, 240, 230, 0.06);
+    color: rgba(244, 240, 230, 0.72);
+    font-family: var(--serif);
     font-size: max(13px, 1.05cqw); letter-spacing: 0.14em; white-space: nowrap;
+    border: 1px solid rgba(228, 177, 90, 0.28);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 0 24px rgba(228, 177, 90, 0.08);
+    opacity: 0.78;
   }
   .f1 { transform: translate(-50%, -50%) translateY(-46%) translateZ(40px); }
   .f2 { transform: translate(-50%, -50%) translateX(-48%) translateZ(20px); }
@@ -297,10 +303,18 @@
   .numbox p { margin-top: var(--s4); }
   .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s5); min-height: 0; }
   .pair { display: grid; gap: 10px; }
-  .sku {
+  .sku, .pair-head {
     display: grid; grid-template-columns: 4.5em 1fr 1fr; gap: 8px; align-items: center;
-    padding: 8px 0;
   }
+  .sku { padding: 8px 0; }
+  .pair-head { margin-top: 14px; color: var(--muted); font-size: max(12px, 1cqw); }
+  .pair-head span:nth-child(2) { color: var(--accent); }
+  .legend { display: flex; gap: 16px; margin-top: 10px; color: var(--muted); font-size: max(12px, 1cqw); }
+  .legend i { display: inline-block; width: 18px; height: 8px; border-radius: 99px; margin-right: 6px; vertical-align: middle; }
+  .legend .gold { background: var(--accent); }
+  .legend .gray { background: rgba(244,240,230,0.45); }
+  .spark i.on { outline: 2px solid #f4f0e6; outline-offset: 2px; }
+  .chart-cap { margin-top: 8px; color: var(--muted); font-size: max(12px, 1cqw); }
   .sku b { font-size: max(14px, 1.15cqw); font-weight: 500; }
   .track { height: 8px; background: rgba(244,240,230,0.08); border-radius: 99px; overflow: hidden; }
   .track i { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
@@ -320,10 +334,10 @@
     place-items: center;
   }
   .slide.on .board { animation: tiltIn 0.6s cubic-bezier(.22,.9,.3,1) both; }
-  @keyframes tiltIn { from { opacity: 0; transform: rotateX(2deg) rotateY(10deg) scale(0.92); } to { opacity: 1; transform: rotateX(10deg) rotateY(-16deg) scale(1); } }
+  @keyframes tiltIn { from { opacity: 0; transform: rotateX(2deg) rotateY(6deg) scale(0.96); } to { opacity: 1; transform: rotateX(4deg) rotateY(-6deg) scale(1); } }
   .board {
     width: min(100%, 920px);
-    transform: rotateX(10deg) rotateY(-16deg);
+    transform: rotateX(4deg) rotateY(-6deg);
     transform-style: preserve-3d;
     background: linear-gradient(180deg, rgba(244,240,230,0.06), rgba(244,240,230,0.02));
     border-radius: 20px;
@@ -348,6 +362,7 @@
   .col:nth-child(5) i { animation-delay: 0.24s; }
   @keyframes grow { to { transform: scaleY(1); } }
   .col span { color: var(--dim); font-size: 12px; }
+  .col b { color: var(--ink); font-size: max(13px, 1.05cqw); font-weight: 500; }
   .search {
     margin-top: var(--s4);
     background: rgba(8,9,13,0.45);
@@ -396,6 +411,184 @@
   .slide.on .horizon span:nth-child(4) { animation-delay: 0.24s; }
   .note { margin-top: var(--s4); color: var(--dim); font-size: max(13px, 1.05cqw); }
   .roles { grid-template-columns: repeat(4, 1fr); }
+  .shot {
+    margin-top: var(--s4);
+    border: 1px dashed rgba(228,177,90,0.35);
+    border-radius: 16px;
+    padding: 18px 20px;
+    background: rgba(8,9,13,0.28);
+    color: var(--dim);
+    font-size: max(13px, 1.05cqw);
+    line-height: 1.55;
+  }
+  .shot b { color: var(--accent); font-weight: 500; }
+  .pair-shot {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: var(--s5);
+    align-items: stretch;
+    min-height: 0;
+    flex: 1;
+  }
+  .pair-shot > :last-child {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }
+  .pair-shot .copy { display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+  .pair-shot .copy p {
+    color: var(--muted);
+    font-size: max(15px, 1.22cqw);
+    line-height: 1.55;
+  }
+  .shot-frame {
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0c0d12;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.35), 0 0 0 1px rgba(228,177,90,0.18);
+    aspect-ratio: 16 / 10;
+    max-height: 52cqh;
+    cursor: zoom-in;
+  }
+  .shot-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: top center;
+    background: #0c0d12;
+  }
+  .slide[data-scene="overview"] .shot-frame,
+  .slide[data-scene="check"] .shot-frame {
+    aspect-ratio: auto;
+    max-height: none;
+    height: auto;
+    background: transparent;
+  }
+  .slide[data-scene="overview"] .shot-frame img,
+  .slide[data-scene="check"] .shot-frame img {
+    height: auto;
+    object-fit: fill;
+    background: transparent;
+  }
+  .shot-cap {
+    margin-top: 8px;
+    color: var(--dim);
+    font-size: max(12px, 1cqw);
+  }
+  .extend-grid {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .extend-grid article {
+    display: grid;
+    grid-template-rows: auto 4.6em auto;
+    align-items: start;
+    gap: 10px;
+  }
+  .extend-grid h3 {
+    font-family: var(--serif);
+    font-size: max(22px, 1.6cqw);
+    font-weight: 700;
+  }
+  .extend-grid p {
+    color: var(--muted);
+    font-size: max(14px, 1.12cqw);
+    line-height: 1.5;
+  }
+  .extend-grid .shot-frame {
+    flex: none;
+    height: 24cqh;
+    max-height: 24cqh;
+    aspect-ratio: auto;
+  }
+  .extend-grid .shot-frame img {
+    object-fit: contain;
+    object-position: top center;
+  }
+  button.shot-frame {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    cursor: zoom-in;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 4vh 4vw;
+    background: rgba(6, 7, 10, 0.9);
+    cursor: zoom-out;
+  }
+  .zoom[hidden] { display: none; }
+  .zoom img {
+    max-width: min(92vw, 1400px);
+    max-height: 88vh;
+    object-fit: contain;
+    border-radius: 14px;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(228,177,90,0.22);
+    background: #0c0d12;
+  }
+  .flow {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .flow-card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px 14px;
+    min-height: 0;
+  }
+  .flow-card .mark {
+    display: inline-block;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .flow-card .mark.ai {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .flow-card .mark.rule {
+    color: var(--body);
+    background: rgba(244,240,230,0.08);
+  }
+  .flow-card h3 {
+    font-family: var(--serif);
+    font-size: max(18px, 1.35cqw);
+    margin: 0 0 8px;
+  }
+  .flow-card p {
+    color: var(--muted);
+    font-size: max(13px, 1.05cqw);
+    line-height: 1.5;
+  }
+  .flow-legend {
+    margin-top: var(--s4);
+    display: flex; gap: 18px; flex-wrap: wrap;
+    color: var(--dim); font-size: max(13px, 1.05cqw);
+  }
+  .flow-legend i {
+    display: inline-block; width: 8px; height: 8px; border-radius: 99px;
+    margin-right: 6px; vertical-align: middle;
+  }
+  .flow-legend .ai i { background: var(--accent); }
+  .flow-legend .rule i { background: rgba(244,240,230,0.45); }
   .dash {
     margin-top: 8px;
     display: flex; flex-direction: column; gap: 22px;
@@ -502,7 +695,7 @@
   <section class="slide on" data-scene="hero">
     <p class="kicker">作品介绍 · 2026.11</p>
     <h1>产品洞察</h1>
-    <p class="lede">把一个品类的评论，收成一份按方面归好、每句都能点回原评的改品报告。</p>
+    <p class="lede">面向品牌的产品、运营和市场，自动聚合小红书、京东、淘宝、抖音等平台评论，生成单品/竞品口碑、痛点与趋势报告，辅助选品、改品、定价和营销。</p>
     <div class="meta">
       <span>作者 <b>刘凯熙</b></span>
     </div>
@@ -510,95 +703,114 @@
 
   <section class="slide">
     <p class="kicker">01 · 问题</p>
-    <h2>评论堆着，人读不完，会上对不上原话。</h2>
+    <h2>产品评论太多，难归类，结论对不上原评。</h2>
     <div class="grid3">
       <article class="card"><p class="n">读不完</p><h3>一百多条差评</h3><p>光「亮度」一百三十七条，按每条十五秒估算，大约要读半小时。</p></article>
-      <article class="card"><p class="n">对不齐</p><h3>各人各归纳</h3><p>没有固定方面，这个月叫「太亮」，下个月叫「刺眼」，报告没法连着看。</p></article>
-      <article class="card"><p class="n">对不上</p><h3>结论没有出处</h3><p>把评论丢进对话框，能说出一段话，点不回是哪条、哪个月、哪个平台。</p></article>
+      <article class="card"><p class="n">口径乱</p><h3>各人各归纳</h3><p>没有固定方面，这个月叫「太亮」，下个月叫「刺眼」，报告没法连着看。</p></article>
+      <article class="card"><p class="n">无出处</p><h3>结论点不回原评</h3><p>把评论丢进对话框，能说出一段话，却对不上是哪条、哪个月、哪个平台。</p></article>
     </div>
-    <p class="note">所以价值不在多一个聊天窗口，而在把评论收成能改品、能核对的判断。</p>
+    <p class="note">价值不在多一个聊天窗口，而在把评论收成能核对、能支撑决策的洞察。</p>
   </section>
 
   <section class="slide">
     <p class="kicker">02 · 角色</p>
-    <h2>四个角色，各看各的判断。</h2>
+    <h2>不同角色，关注的视角不同。</h2>
     <div class="grid3 roles">
-      <article class="card"><p class="n">品牌负责人</p><h3>定先改什么</h3><p>看一览和预警。这个月先动哪一项，在这一页上拍板。</p></article>
-      <article class="card"><p class="n">产品</p><h3>改哪一处</h3><p>看方面和爆品拆解。差评收成几类，每类点得回原评，再排改进。</p></article>
-      <article class="card"><p class="n">运营</p><h3>哪个站在变差</h3><p>看各平台声量、竞品和搜索。负向变多、声量骤降，留在项目里。</p></article>
-      <article class="card"><p class="n">市场</p><h3>外面怎么说</h3><p>看舆情突发和海外原评。判断用中文，原话保持原文，对外说法对得上出处。</p></article>
+      <article class="card"><p class="n">品牌负责人</p><h3>本月关注的方向</h3><p>看一览和预警。打开这一页，就能定这个月先看哪一类。</p></article>
+      <article class="card"><p class="n">产品</p><h3>问题落在哪一类</h3><p>看方面归并和爆品拆解。差评收成几类，每一类都能点回原评。</p></article>
+      <article class="card"><p class="n">运营</p><h3>哪个平台在变差</h3><p>看各平台声量、竞品对照和搜索。负向变多、声量突然下降，都会留在项目里，方便回头看。</p></article>
+      <article class="card"><p class="n">市场</p><h3>舆情与海外口径</h3><p>看舆情突发和海外评论。结论用中文写，原评保留原文，对外怎么说都能对上出处。</p></article>
     </div>
   </section>
 
   <section class="slide" data-scene="overview">
-    <div class="dash">
-      <div class="dash-top">
-        <div>
-          <p class="kicker">03 · 一览</p>
-          <h2 id="dash-title">本月先改刺眼</h2>
-          <p class="dash-quote" id="dash-quote">「躺下有点刺眼，希望能调暗一档。」</p>
-        </div>
-        <div class="when">轨道灯 · 11 月 · 声量 <span class="tick" data-from="0" data-to="12480">0</span></div>
+    <p class="kicker">03 · 一览</p>
+    <h2>打开项目，先看这个月关注的方向。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <p>进来第一眼就是结论：这个月关注的方向，依据是哪句原话。</p>
+        <p>点一条问题，或者点灯上的位置，标题和原话一起换。</p>
+        <p>想核对时，在右边直接问这些评论。回答只根据这批评论，找不到原话就不下结论。</p>
+        <p class="note">曜白 360 客厅吸顶灯 · 2026 年 10 月</p>
       </div>
-      <div class="dash-main">
-        <div class="gauge">
-          <svg viewBox="0 0 200 200" aria-hidden="true">
-            <circle class="ring-bg" cx="100" cy="100" r="80"></circle>
-            <circle class="fg" cx="100" cy="100" r="80"></circle>
-          </svg>
-          <div class="gauge-num">
-            <strong><span class="tick" data-from="0" data-to="18">0</span><small>%</small></strong>
-            <span>负向占比</span>
-          </div>
-        </div>
-        <div class="rank">
-          <button type="button" class="issue on" data-pick="glare"><b>刺眼</b><div class="track"><i style="--x:.86"></i></div><em>86</em></button>
-          <button type="button" class="issue" data-pick="hole"><b>孔位</b><div class="track"><i style="--x:.64"></i></div><em>64</em></button>
-          <button type="button" class="issue" data-pick="cold"><b>偏冷</b><div class="track"><i style="--x:.48"></i></div><em>48</em></button>
-        </div>
-        <div class="signals">
-          <button type="button" class="sig" data-pick="alert"><i>预警</i><b>亮度负向变多，先看刺眼</b></button>
-          <button type="button" class="sig" data-pick="hit"><i>爆品</i><b>竞品靠免打孔在卖，本品卡在孔位</b></button>
-          <button type="button" class="sig" data-pick="burst"><i>突发</i><b>京东两日集中出现漏电、跳闸</b></button>
-        </div>
-      </div>
-      <div class="plats">
-        <div class="plat"><span>京东</span><strong><span class="tick" data-from="0" data-to="4820">0</span></strong><div class="track"><i style="--x:.92"></i></div></div>
-        <div class="plat"><span>淘宝</span><strong><span class="tick" data-from="0" data-to="3160">0</span></strong><div class="track"><i style="--x:.7"></i></div></div>
-        <div class="plat"><span>抖音</span><strong><span class="tick" data-from="0" data-to="2540">0</span></strong><div class="track"><i style="--x:.54"></i></div></div>
-        <div class="plat"><span>小红书</span><strong><span class="tick" data-from="0" data-to="1960">0</span></strong><div class="track"><i style="--x:.46"></i></div></div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/03-project-brief.png" alt="项目里的本月判断" />
+        </button>
       </div>
     </div>
   </section>
 
   <section class="slide">
     <p class="kicker">04 · 方法</p>
-    <h2>评论自动进来，不整段丢给模型。</h2>
+    <h2>从收评论到出洞察，一共六步。</h2>
     <div class="steps">
       <div class="step"><p class="n">01</p><h3>自动获取</h3><p class="mini">京东、淘宝、抖音、小红书和海外站点的评论，多家数据源拉进同一张表。</p></div>
-      <div class="step"><p class="n">02</p><h3>洗净</h3><p class="mini">去重、去掉广告、手机号不回显。这一步靠规则。</p></div>
-      <div class="step"><p class="n">03</p><h3>读方面</h3><p class="mini">词典定边界。模型处理说法不同的句子，例如「不够亮」和「越来越暗」。</p></div>
-      <div class="step"><p class="n">04</p><h3>挂原评</h3><p class="mini">每句结论带得回原文。点开能看到平台、时间和原话。</p></div>
-      <div class="step"><p class="n">05</p><h3>给出</h3><p class="mini">报告、问原评、口碑预警、竞品对照。可带走表格、文稿、PDF、PPT。</p></div>
-      <div class="step"><p class="n">06</p><h3>按月再看</h3><p class="mini">负向变多、新槽点、声量骤降会留在项目里，下次打开还在。</p></div>
+      <div class="step"><p class="n">02</p><h3>规则洗净</h3><p class="mini">去重、去掉广告、手机号不回显。这一步主要靠规则。</p></div>
+      <div class="step"><p class="n">03</p><h3>读方面</h3><p class="mini">词典定边界。模型认不同说法，例如「不够亮」和「越来越暗」都算亮度。</p></div>
+      <div class="step"><p class="n">04</p><h3>挂回原评</h3><p class="mini">每句结论都能点回原文。点开能看到平台、时间和原话。</p></div>
+      <div class="step"><p class="n">05</p><h3>输出洞察</h3><p class="mini">月度报告、问原评、口碑预警、竞品对照。可带走表格、文稿、PDF、PPT。</p></div>
+      <div class="step"><p class="n">06</p><h3>按月对照</h3><p class="mini">负向抬头、新槽点、声量骤降记进项目，方便按月回看。</p></div>
     </div>
     <div class="beam" aria-hidden="true"><i></i></div>
+    <p class="note">下一步单独画清：哪几步用模型，哪几步仍靠规则。</p>
   </section>
 
   <section class="slide">
-    <p class="kicker">05 · AI</p>
-    <h2>人读不完的说法，交给模型。<br/>拿去改品的判断，必须点得回原评。</h2>
-    <div class="grid3">
-      <article class="card"><p class="n">读懂</p><h3>不同说法，同一方面</h3><p>「不够亮」「越来越暗」「刺眼」收成亮度。词典定边界，模型认说法。</p></article>
-      <article class="card"><p class="n">归并</p><h3>一百多条，收成几类</h3><p>字面不像的差评看成一类，再起成具体问题，不再只剩一个总数。</p></article>
-      <article class="card"><p class="n">守住</p><h3>没有原评，就不写</h3><p>摘要、问答、预警、爆品拆解都挂着原评。去重和按月对照仍靠规则。</p></article>
+    <p class="kicker">05 · 模型环节</p>
+    <h2>这些环节用了模型，其余靠规则。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <p><b style="color:var(--accent)">用模型：</b>方面情感、整句情感、差评归并、报告摘要、问原评、预警说明、向量检索。</p>
+        <p><b style="color:var(--body)">靠规则：</b>洗净去重、按月对照统计；主模型关掉或没 Key 时自动切备用。</p>
+        <p>右图是后台「分析用途」真实配置：先定这件事用哪家模型。</p>
+        <div class="flow-legend" style="margin-top:8px">
+          <span class="ai"><i></i>模型</span>
+          <span class="rule"><i></i>规则 / 配置</span>
+        </div>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/02-llm-purposes.png" alt="分析用途配置截图" />
+        </button>
+        <p class="shot-cap">系统截图 · 模型配置 / 分析用途</p>
+      </div>
     </div>
-    <p class="note">模型可换。方面、改写、问答、预警、检索分开配，主模型超时切备用，对话模型不当向量模型。</p>
+  </section>
+
+  <section class="slide" data-scene="check">
+    <p class="kicker">06 · 可核对</p>
+    <h2>模型认说法与归类；写出的判断必须挂回原评。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <article class="card" style="padding:16px 18px">
+          <p class="n">读懂</p>
+          <h3 style="font-size:max(20px,1.5cqw)">不同说法，同一方面</h3>
+          <p>「不够亮」「越来越暗」「刺眼」收成亮度。</p>
+        </article>
+        <article class="card" style="padding:16px 18px">
+          <p class="n">归并</p>
+          <h3 style="font-size:max(20px,1.5cqw)">一百多条，收成几类</h3>
+          <p>字面不像的差评也能收成具体问题。</p>
+        </article>
+        <article class="card" style="padding:16px 18px">
+          <p class="n">守住</p>
+          <h3 style="font-size:max(20px,1.5cqw)">没有原评，就不写</h3>
+          <p>摘要、问答、预警都挂原评；页上有「问原评」入口。</p>
+        </article>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/06-ask-review.png" alt="报告页右侧打开问原评" />
+        </button>
+        <p class="shot-cap">报告 · 右侧「问原评」</p>
+      </div>
+    </div>
   </section>
 
   <section class="slide">
-    <p class="kicker">06 · 读得怎么样</p>
-    <h2>换种说法，也能认出来。</h2>
+    <p class="kicker">07 · 读得怎么样</p>
+    <h2>换种说法，模型也能认出来。</h2>
     <div class="grid3">
       <article class="card say">
         <p class="n">认得出</p>
@@ -620,14 +832,16 @@
   </section>
 
   <section class="slide" data-scene="time">
-    <p class="kicker">07 · 爆品与舆情</p>
-    <h2>先拆一个爆品为什么卖，再看外面哪天突然在说。</h2>
+    <p class="kicker">08 · 爆品与舆情</p>
+    <h2>一边对照爆品卖点，一边沿时间看舆情变化。</h2>
     <div class="split">
       <article class="card">
         <p class="n">爆品拆解</p>
-        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;">轨道灯</h3>
-        <p class="mini">左边是爆品被夸的方面，右边是本品被差评打中的方面。</p>
-        <div class="pair" style="margin-top:16px">
+        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;">对照一款轨道灯</h3>
+        <p class="mini">条越长，这个方面被提到的越多。安装是爆品的卖点，亮度是本品被骂最多的地方。</p>
+        <div class="legend"><span><i class="gold"></i>爆品好评</span><span><i class="gray"></i>本品差评</span></div>
+        <div class="pair-head"><span></span><span>爆品好评</span><span>本品差评</span></div>
+        <div class="pair">
           <div class="sku"><b>安装</b><div class="track"><i style="--x:.86"></i></div><div class="track ghost"><i style="--x:.28"></i></div></div>
           <div class="sku"><b>色温</b><div class="track"><i style="--x:.74"></i></div><div class="track ghost"><i style="--x:.4"></i></div></div>
           <div class="sku"><b>亮度</b><div class="track"><i style="--x:.52"></i></div><div class="track ghost"><i style="--x:.8"></i></div></div>
@@ -635,49 +849,49 @@
         <p class="quote" style="margin-top:16px">爆品原话：「免打孔，租房也能装。」<br/>本品原话：「躺下有点刺眼。」</p>
       </article>
       <article class="card">
-        <p class="n">舆情 · 沿时间看</p>
-        <svg class="wave" viewBox="0 0 320 72" aria-hidden="true"><path id="wave-path" d="M4 58 C 40 56, 70 50, 100 46 S 160 38, 200 34 S 260 18, 316 22"/></svg>
+        <p class="n">舆情 · 按月看评论量</p>
+        <p class="chart-cap">柱子越高，这个月评论越多。10 月突然升高，是因为外面在说漏电。</p>
         <div class="spark" id="spark" aria-hidden="true">
-          <i style="--h:32%"></i><i style="--h:40%"></i><i style="--h:38%"></i><i style="--h:70%"></i><i style="--h:48%"></i><i style="--h:44%"></i>
+          <i style="--h:36%"></i><i class="on" style="--h:48%"></i><i style="--h:92%"></i><i style="--h:42%"></i>
         </div>
-        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;" id="mood-title">8 月 · 安装被当成卖点</h3>
-        <p class="quote" id="mood-copy">爆品的安装差评少，本品仍卡在孔位。这是拆爆品时要单列的方面，还不是舆情突发。</p>
         <div class="months" id="months">
           <button type="button" data-i="0">6 月</button>
           <button type="button" data-i="1" class="on">8 月</button>
           <button type="button" data-i="2">10 月</button>
           <button type="button" data-i="3">11 月</button>
         </div>
-        <p class="note">时间是第四维：同一套方面，沿月份看结构怎么变。突发必须挂得上原话，不能只画一条升高的线。</p>
+        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;" id="mood-title">8 月 · 竞品靠好安装被夸</h3>
+        <p class="quote" id="mood-copy">竞品因为好安装被夸。本品还卡在孔位。这是对照爆品时要单看的方面。</p>
+        <p class="note">点月份，看这个月评论在说什么。评论突然变多时，要把原话摆出来。</p>
       </article>
     </div>
   </section>
 
   <section class="slide" data-scene="board">
-    <p class="kicker">08 · 报表与搜索</p>
-    <h2>报表要能转开，搜索要能一次收窄。</h2>
+    <p class="kicker">09 · 报表与搜索</p>
+    <h2>报表能点回原评，搜索能一次命中。</h2>
     <div class="split">
       <div>
         <div class="stage" id="stage">
           <div class="board" id="board">
             <div class="bh">
-              <strong style="font-family:var(--serif)">方面地形</strong>
-              <span class="mini">点柱子回到原评</span>
+              <strong style="font-family:var(--serif)">各方向差评条数</strong>
+              <span class="mini">点柱子看原话</span>
             </div>
             <div class="bars">
-              <button type="button" class="col" data-aspect="亮度 · 137 条" data-cluster="刺眼" data-quotes="「躺下有点刺眼，希望能调暗一档。」「直视过去太亮，眼睛不舒服。」"><i style="--h:86%"></i><span>亮度</span></button>
-              <button type="button" class="col" data-aspect="安装 · 64 条" data-cluster="孔位难对" data-quotes="「打孔对不齐，装了两次。」「说明书和实际孔距对不上。」"><i style="--h:64%"></i><span>安装</span></button>
-              <button type="button" class="col" data-aspect="色温 · 48 条" data-cluster="偏冷" data-quotes="「灯光偏冷，没有暖光档。」「色温忽冷忽暖，希望能调。」"><i style="--h:48%"></i><span>色温</span></button>
-              <button type="button" class="col" data-aspect="售后 · 40 条" data-cluster="推诿" data-quotes="「客服来回推，换货拖了一周。」「申请退换，回复很慢。」"><i style="--h:40%"></i><span>售后</span></button>
-              <button type="button" class="col" data-aspect="频闪 · 28 条" data-cluster="能看见闪" data-quotes="「灯有频闪，晚上看着累。」「用手机拍能看到明显频闪。」"><i style="--h:28%"></i><span>频闪</span></button>
+              <button type="button" class="col" data-aspect="亮度 · 137 条" data-cluster="刺眼" data-quotes="「躺下有点刺眼，希望能调暗一档。」「直视过去太亮，眼睛不舒服。」"><i style="--h:86%"></i><b>137</b><span>亮度</span></button>
+              <button type="button" class="col" data-aspect="安装 · 64 条" data-cluster="孔位难对" data-quotes="「打孔对不齐，装了两次。」「说明书和实际孔距对不上。」"><i style="--h:64%"></i><b>64</b><span>安装</span></button>
+              <button type="button" class="col" data-aspect="色温 · 48 条" data-cluster="偏冷" data-quotes="「灯光偏冷，没有暖光档。」「色温忽冷忽暖，希望能调。」"><i style="--h:48%"></i><b>48</b><span>色温</span></button>
+              <button type="button" class="col" data-aspect="售后 · 40 条" data-cluster="推诿" data-quotes="「客服来回推，换货拖了一周。」「申请退换，回复很慢。」"><i style="--h:40%"></i><b>40</b><span>售后</span></button>
+              <button type="button" class="col" data-aspect="频闪 · 28 条" data-cluster="能看见闪" data-quotes="「灯有频闪，晚上看着累。」「用手机拍能看到明显频闪。」"><i style="--h:28%"></i><b>28</b><span>频闪</span></button>
             </div>
-            <p class="quote" style="margin-top:16px">亮度差评不再只写「137 条」，而写成：刺眼、越来越暗、照不亮。每类至少两条原评。</p>
+            <p class="quote" style="margin-top:16px">柱子越高，这个方向的差评越多。亮度最多，有 137 条。点开后能看到刺眼、越来越暗、照不亮这些原话。</p>
           </div>
         </div>
       </div>
       <article class="card" style="align-self:center">
         <p class="n">搜索</p>
-        <h3>一次把条件叠上</h3>
+        <h3>一次命中条件</h3>
         <div class="search" aria-label="搜索">
           <span class="chip">近 30 天</span>
           <span class="chip">京东</span>
@@ -691,51 +905,74 @@
   </section>
 
   <section class="slide">
-    <p class="kicker">09 · 扩展</p>
-    <h2>品类、站点、来源，都能往外长。</h2>
-    <div class="grid3">
-      <article class="card">
-        <p class="n">品类</p>
-        <h3>一套系统，多种品类</h3>
-        <p>换方面词典，就是另一个品类。灯具、家电、个护走同一套产品洞察，不另起一套系统。</p>
+    <p class="kicker">10 · 数据从哪来</p>
+    <h2>评论经数据服务进库，可核对来源与联调状态。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <p>系统接 Just One API 等数据服务：四平台评价按条计费，Token 加密落库，只显示末四位。</p>
+        <p>联调齐套后，在项目里填商品 ID，再点「同步各平台」拉评论。分析只认洗净后的有效评论。</p>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/01-datasource-justone.png" alt="数据服务 Just One API 截图" />
+        </button>
+        <p class="shot-cap">系统截图 · 数据服务 / Just One API</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">11 · 扩展</p>
+    <h2>品类、数据服务、模型，都能往外扩。</h2>
+    <div class="extend-grid">
+      <article>
+        <h3>品类</h3>
+        <p>换一套方面词典，就是另一个品类。灯具、家电、个护，走的是同一套洞察。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/05-aspect-dicts.png" alt="方面词典里的灯具、家电、个护" />
+        </button>
       </article>
-      <article class="card">
-        <p class="n">海外</p>
-        <h3>同一条链路出海</h3>
-        <p>亚马逊、Shopee 的评论进同一张表。判断写成中文，原评保持原文，方便核对。月份按当地时间。</p>
+      <article>
+        <h3>数据服务</h3>
+        <p>数据服务支持多供应商，凭证加密，调用费用记录留痕。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/04-justoneapi-site.png" alt="JustOneAPI 夜间模式" />
+        </button>
       </article>
-      <article class="card">
-        <p class="n">来源</p>
-        <h3>多家一起进</h3>
-        <p>平台接口和多家数据服务并行。凭证加密，按条计费。分析只认洗净后的评论。</p>
+      <article>
+        <h3>模型</h3>
+        <p>同一套模型，新品类直接复用。主模型不可用，备用接着上。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/02-llm-purposes.png" alt="分析用途里的模型配置" />
+        </button>
       </article>
     </div>
   </section>
 
   <section class="slide">
-    <p class="kicker">10 · 价值与商业化</p>
-    <h2>卖的是能改品的判断，按月持续交付。</h2>
+    <p class="kicker">12 · 价值与商业化</p>
+    <h2>数据进得来，AI 认得清，洞察按月交付。</h2>
     <div class="grid2">
       <article class="card">
         <p class="n">价值</p>
-        <h3>决策有出处</h3>
-        <p>会上的每一句判断都能点回原评。差评收成几类，先改声量最大的那一类。竞品爆品拆开，本品缺的原话摆在旁边。</p>
+        <h3>数据 · AI · 洞察</h3>
+        <p>多站评论洗净入库是数据价值；方面识别与差评归并是 AI 支撑；按方面、按月输出可核对的洞察分析，句句点得回原评。</p>
       </article>
       <article class="card">
         <p class="n">商业化</p>
-        <h3>按品牌按月卖</h3>
-        <p>一个品牌一份月度洞察，不是一次性报告。灯具是第一套品类包，家电、个护按包加售。评论按条计费，海外站点单独一档。</p>
+        <h3>品类洞察、爆品与舆情</h3>
+        <p>跨行业品牌品类洞察报告、同品类爆品分析、舆情分析。</p>
       </article>
     </div>
   </section>
 
   <section class="slide finale" data-scene="finale">
-    <p class="kicker">11 · 收束</p>
-    <h1>看见一个品类，<br/>在所有站点上怎么被说。</h1>
+    <p class="kicker">13 · 收束</p>
+    <h1>人读不完的评论，<br/>收成能核对的月度洞察。</h1>
     <div class="horizon">
-      <span>品类</span><span>站点</span><span>月份</span><span>原评</span>
+      <span>数据</span><span>方面</span><span>月份</span><span>原评</span>
     </div>
-    <p class="lede">散落的说法收成能改品的判断。每句都找得到原话。</p>
+    <p class="lede">各站评论按方面归拢，每句判断都能点回原话，决策有据可依。</p>
     <div class="meta"><span>产品洞察 · <b>刘凯熙</b></span></div>
   </section>
 
@@ -751,6 +988,9 @@
     <span id="pager">01 / 12</span>
     <div class="dots" id="dots"></div>
   </div>
+</div>
+<div class="zoom" id="zoom" hidden>
+  <img id="zoom-img" alt="" />
 </div>
 <script>
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -806,8 +1046,7 @@
     paint(index);
     runTicks(slides[index]);
     setTimeout(() => { prev.classList.remove("out"); animating = false; }, reduced ? 0 : 560);
-    if (slides[n].dataset.scene === "time") startTime();
-    else stopTime();
+    stopTime();
   }
 
   paint(0);
@@ -816,7 +1055,26 @@
     if (!document.fullscreenElement) document.documentElement.requestFullscreen();
     else document.exitFullscreen();
   };
+  const zoom = document.getElementById("zoom");
+  const zoomImg = document.getElementById("zoom-img");
+  function closeZoom() { zoom.hidden = true; zoomImg.removeAttribute("src"); }
+  document.querySelectorAll(".zoomable").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const img = btn.querySelector("img");
+      zoomImg.src = img.getAttribute("src");
+      zoomImg.alt = img.alt;
+      zoom.hidden = false;
+    });
+  });
+  zoom.addEventListener("click", closeZoom);
+
   addEventListener("keydown", (e) => {
+    if (!zoom.hidden) {
+      if (e.key === "Escape") closeZoom();
+      e.preventDefault();
+      return;
+    }
     if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(index + 1); }
     if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); go(index - 1); }
     if (e.key === "Home") go(0);
@@ -832,22 +1090,10 @@
   });
 
   const moods = [
-    ["6 月 · 声量还平", "评论量稳定。亮度、安装都有零星差评，看不出哪一个方面在抬头。"],
-    ["8 月 · 安装被当成卖点", "爆品的安装差评少，本品仍卡在孔位。这是拆爆品时要单列的方面，还不是舆情突发。"],
-    ["10 月 · 外面突然在说漏电", "声量在两天里抬起来，原话集中在「漏电」「跳闸」。这种月必须把原话摆出来，不能只留一条升高的线。"],
-    ["11 月 · 回到改品判断", "突发过去之后，仍按方面收：刺眼、越来越暗、照不亮。每类挂原评，决定先改哪一个。"]
-  ];
-  const sparks = [
-    ["22%","28%","26%","30%","24%","20%"],
-    ["32%","40%","38%","36%","34%","30%"],
-    ["30%","36%","52%","92%","74%","40%"],
-    ["44%","50%","42%","38%","36%","34%"]
-  ];
-  const waves = [
-    "M4 58 C 40 56, 80 54, 120 52 S 200 50, 316 48",
-    "M4 56 C 50 50, 90 40, 140 36 S 230 34, 316 32",
-    "M4 54 C 36 52, 70 46, 120 40 S 200 8, 236 16 S 290 30, 316 24",
-    "M4 50 C 60 46, 110 42, 170 38 S 250 36, 316 34"
+    ["6 月 · 评论量平稳", "亮度和安装都有零星差评，还看不出哪一类在变多。"],
+    ["8 月 · 竞品靠好安装被夸", "竞品因为好安装被夸。本品还卡在孔位。这是对照爆品时要单看的方面。"],
+    ["10 月 · 评论突然变多", "两天里评论明显变多，原话集中在「漏电」「跳闸」。这种时候要把原话摆出来。"],
+    ["11 月 · 回到这个月先改哪一类", "突发过去了。差评仍收成刺眼、越来越暗、照不亮，用来定这个月先改哪一类。"]
   ];
   const monthBtns = [...document.querySelectorAll("#months button")];
   let moodTimer = 0;
@@ -858,16 +1104,8 @@
     document.getElementById("mood-copy").textContent = moods[i][1];
     monthBtns.forEach((b, n) => b.classList.toggle("on", n === i));
     document.querySelectorAll("#spark i").forEach((bar, n) => {
-      bar.style.setProperty("--h", sparks[i][n]);
-      bar.style.animation = "none";
-      bar.offsetHeight;
-      bar.style.animation = "";
+      bar.classList.toggle("on", n === i);
     });
-    const path = document.getElementById("wave-path");
-    path.setAttribute("d", waves[i]);
-    path.style.animation = "none";
-    path.offsetHeight;
-    path.style.animation = "";
   }
   monthBtns.forEach((b) => b.onclick = () => { showMood(Number(b.dataset.i)); });
   function startTime() {
@@ -887,17 +1125,19 @@
   };
   const dashTitle = document.getElementById("dash-title");
   const dashQuote = document.getElementById("dash-quote");
-  document.querySelectorAll("[data-pick]").forEach((el) => {
-    el.addEventListener("click", () => {
-      const pair = dashPicks[el.dataset.pick];
-      dashTitle.textContent = pair[0];
-      dashQuote.textContent = pair[1];
-      dashQuote.style.animation = "none";
-      dashQuote.offsetHeight;
-      dashQuote.style.animation = reduced ? "none" : "quoteIn 0.35s both";
-      document.querySelectorAll("[data-pick]").forEach((n) => n.classList.toggle("on", n === el));
+  if (dashTitle && dashQuote) {
+    document.querySelectorAll("[data-pick]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const pair = dashPicks[el.dataset.pick];
+        dashTitle.textContent = pair[0];
+        dashQuote.textContent = pair[1];
+        dashQuote.style.animation = "none";
+        dashQuote.offsetHeight;
+        dashQuote.style.animation = reduced ? "none" : "quoteIn 0.35s both";
+        document.querySelectorAll("[data-pick]").forEach((n) => n.classList.toggle("on", n === el));
+      });
     });
-  });
+  }
 
   const mask = document.getElementById("mask");
   document.querySelectorAll("button.col").forEach((col) => {
@@ -914,13 +1154,15 @@
 
   const board = document.getElementById("board");
   const stage = document.getElementById("stage");
-  stage.addEventListener("pointermove", (e) => {
-    if (reduced) return;
-    const r = stage.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    board.style.transform = "rotateX(" + (10 - y * 8) + "deg) rotateY(" + (-16 + x * 10) + "deg)";
-  });
+  if (board && stage) {
+    stage.addEventListener("pointermove", (e) => {
+      if (reduced) return;
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      board.style.transform = "rotateX(" + (10 - y * 8) + "deg) rotateY(" + (-16 + x * 10) + "deg)";
+    });
+  }
   const tilt = document.getElementById("tilt");
   addEventListener("pointermove", (e) => {
     if (reduced) return;

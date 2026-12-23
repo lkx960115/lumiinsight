@@ -12,6 +12,8 @@ const router = createRouter({
         { path: '', redirect: '/app/projects' },
         { path: 'projects', component: () => import('@/views/app/ProjectListView.vue'), meta: { title: '项目' } },
         { path: 'projects/:id', component: () => import('@/views/app/ProjectDetailView.vue'), meta: { title: '项目详情' } },
+        { path: 'products', component: () => import('@/views/app/ProductIdLookupView.vue'), meta: { title: '商品' } },
+        { path: 'projects/:id/product-ids', redirect: (to) => ({ path: '/app/products', query: { project: String(to.params.id) } }) },
         { path: 'reports', component: () => import('@/views/app/ReportListView.vue'), meta: { title: '报告' } },
         { path: 'reports/:id', component: () => import('@/views/app/ReportDetailView.vue'), meta: { title: '月度洞察' } },
         { path: 'guide', component: () => import('@/views/app/GuideView.vue'), meta: { title: '怎么用' } },

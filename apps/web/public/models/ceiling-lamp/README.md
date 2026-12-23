@@ -1,8 +1,5 @@
-# Ceiling lamp model
+# 客厅吸顶灯
 
-- File: `flush-mount-ceiling-light.glb`
-- Source: [vinish.dev Ceiling Light Set — Flush Mount Ceiling Light](https://vinish.dev/free-3d-models/ceiling-lights-and-chandeliers)
-- License: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) — 可商用，需署名
-- Credit: "Ceiling Light Set" by vinish.dev (https://vinish.dev/free-3d-models/), CC BY 4.0
+产品热点里的灯是页面里直接生成的圆形超薄吸顶灯：乳白罩、香槟金属圈、中心小盖。
 
-贴顶鼓形吸顶灯（约 42cm 盘径、矮罩），用于灯具包「产品热点」演示。不接用户上传 CAD。
+形态参照欧普、雷士常见客厅灯，不是这两个品牌的模型或图片，也不再使用原来的鼓形玩具灯。

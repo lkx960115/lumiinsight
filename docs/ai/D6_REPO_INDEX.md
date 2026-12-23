@@ -43,6 +43,7 @@ lumiinsight/
 | 口碑预警 | `modules/alert`；Worker `POST /v1/jobs/alert`；项目详情「口碑预警」（负向变多 / 新槽点 / 声量骤降）；对照过的留在项目里 |
 | 流水线 / Worker 客户端 | `modules/pipeline`；Worker：`apps/ai-worker/app/main.py`；失败写清分析服务没开 / 超时 / 已按词典 |
 | 四平台空适配器 | `modules/channel` |
+| 查找商品ID | `modules/datasource/ProductIdLookupService`；淘宝搜索 `/api/taobao/search-item-list/v1`；亚马逊搜索 `/api/amazon/search-products/v1`；前端 `/app/products` |
 | 健康检查 | `GET /api/v1/health`、`/actuator/health` |
 | 前端路由 | `apps/web/src/router/index.ts`：`/login` `/app/*` `/admin/*` |
 | 权限指令 | `apps/web/src/directives/permission.ts`（与库表 `sys_permission.code` 同名） |
@@ -51,6 +52,6 @@ lumiinsight/
 
 `sys_user` `sys_role` `sys_permission` `sys_user_role` `sys_role_permission`  
 `project` `project_member` `import_job` `review` `review_aspect` `pipeline_job`  
-`llm_provider` `llm_model` `llm_route` `llm_usage` `aspect_dict` `audit_log` `evidence` `report` `ask_history` `alert_history`
+`llm_provider` `llm_model` `llm_route` `llm_usage` `aspect_dict` `audit_log` `evidence` `report` `ask_history` `alert_history` `product_search_cache`
 
 Worker 路由：`GET /health`、`POST /v1/jobs/clean`（去重 / 广告 / 过短 / 脱敏）、`POST /v1/jobs/analyze`（情感 + ABSA，方面名必须落在词典或「其它」）、`POST /v1/jobs/ask`（只根据给定原评作答）、`POST /v1/jobs/alert`（预警说明）。

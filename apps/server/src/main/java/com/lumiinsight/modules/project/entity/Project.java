@@ -24,6 +24,7 @@ public class Project {
     private String keywords;
     private String platforms;
     private String channelProducts;
+    private String competitorChannelProducts;
     private LocalDate timeStart;
     private LocalDate timeEnd;
     private Long ownerId;

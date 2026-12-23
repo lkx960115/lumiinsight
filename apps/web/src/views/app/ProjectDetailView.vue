@@ -357,6 +357,7 @@
           <el-button v-permission="'import:execute'" text>导入文件</el-button>
         </el-upload>
         <el-button v-permission="'import:execute'" :disabled="busy" @click="syncAll">同步各平台</el-button>
+        <el-button text @click="router.push({ path: '/app/products', query: { project: String(id) } })">查找商品ID</el-button>
       </div>
       <el-table :data="shops" class="mt" empty-text="还没有店铺。保存项目后再回来。">
         <el-table-column label="平台" min-width="88">
@@ -461,7 +462,6 @@
           <el-option label="淘宝" value="taobao" />
           <el-option label="抖音" value="douyin" />
           <el-option label="亚马逊" value="amazon" />
-          <el-option label="Shopee" value="shopee" />
         </el-select>
         <el-select v-model="sentiment" clearable placeholder="全部情感" style="width: 120px" @change="searchReviews">
           <el-option label="正向" value="pos" />
@@ -569,28 +569,29 @@
           <el-checkbox v-model="form.delivery.lighting" disabled>灯具包</el-checkbox>
           <el-checkbox v-model="form.delivery.appliance">家电包</el-checkbox>
           <el-checkbox v-model="form.delivery.personalCare">个护包</el-checkbox>
-          <el-checkbox v-model="form.delivery.overseas">海外档</el-checkbox>
+          <el-checkbox v-model="form.delivery.overseas" @change="onOverseasChange">海外档</el-checkbox>
         </el-form-item>
         <el-form-item label="品牌"><el-input v-model="form.brand" /></el-form-item>
         <el-form-item label="主型号"><el-input v-model="form.mainModel" placeholder="例如演示吸顶灯" /></el-form-item>
         <el-form-item label="竞品"><el-input v-model="competitorsText" placeholder="例如星辉竞品灯" /></el-form-item>
         <el-form-item label="关键词"><el-input v-model="keywordsText" placeholder="逗号分隔" /></el-form-item>
         <el-form-item label="平台">
-          <el-checkbox-group v-model="form.platforms">
+          <el-checkbox-group v-model="form.platforms" @change="onPlatformsChange">
             <el-checkbox label="xiaohongshu">小红书</el-checkbox>
             <el-checkbox label="jd">京东</el-checkbox>
             <el-checkbox label="taobao">淘宝</el-checkbox>
             <el-checkbox label="douyin">抖音</el-checkbox>
-            <el-checkbox label="amazon" :disabled="!form.delivery.overseas">亚马逊</el-checkbox>
-            <el-checkbox label="shopee" :disabled="!form.delivery.overseas">Shopee</el-checkbox>
+            <el-checkbox label="amazon">亚马逊</el-checkbox>
           </el-checkbox-group>
+        </el-form-item>
+        <el-form-item label="商品ID">
+          <el-button text @click="editVisible = false; router.push({ path: '/app/products', query: { project: String(id) } })">查找商品ID</el-button>
         </el-form-item>
         <el-form-item label="京东商品ID"><el-input v-model="form.channelProducts.jd" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="淘宝商品ID"><el-input v-model="form.channelProducts.taobao" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="抖音商品ID"><el-input v-model="form.channelProducts.douyin" placeholder="数据服务用，可空" /></el-form-item>
         <el-form-item label="小红书商品ID"><el-input v-model="form.channelProducts.xiaohongshu" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item v-if="form.delivery.overseas" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
-        <el-form-item v-if="form.delivery.overseas" label="Shopee商品ID"><el-input v-model="form.channelProducts.shopee" placeholder="数据服务用，可空" /></el-form-item>
+        <el-form-item v-if="overseasOn" label="亚马逊商品ID"><el-input v-model="form.channelProducts.amazon" placeholder="数据服务用，可空" /></el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="editVisible = false">取消</el-button>
@@ -673,7 +674,6 @@ const form = reactive({
     douyin: '',
     xiaohongshu: '',
     amazon: '',
-    shopee: '',
   },
 })
 const allowedPacks = computed(() => {
@@ -694,9 +694,9 @@ const competitorNote = computed(() => {
 const syncHint = computed(() => {
   const rows = shops.value || []
   if (rows.some((row) => row.liveReady)) {
-    return '已填商品ID且配好数据服务的平台会真拉评价；未填的会跳过。完成后请点清洗并分析。也可以导入评价表。'
+    return '已填商品ID且配好数据服务的平台会真拉评价，竞品编号也会一起拉。未填的会跳过。没有编号可点「查找商品ID」。完成后请点清洗并分析。也可以导入评价表。'
   }
-  return '系统管理配好数据服务，并在项目里填各平台商品ID后，同步会真拉评价；现在未配齐时仍写入样例。也可以导入评价表。完成后请点清洗并分析。'
+  return '系统管理配好数据服务，并在项目里填各平台商品ID后，同步会真拉评价；现在未配齐时仍写入样例。没有编号可点「查找商品ID」。也可以导入评价表。完成后请点清洗并分析。'
 })
 const runningJob = computed(() => {
   const pipe = pipeline.records[0]
@@ -945,11 +945,28 @@ function deliveryFromRow(row: any) {
   }
 }
 
+const overseasOn = computed(() =>
+  !!form.delivery.overseas
+  || (form.platforms || []).includes('amazon'),
+)
+
+function onPlatformsChange() {
+  if ((form.platforms || []).includes('amazon')) {
+    form.delivery.overseas = true
+  }
+}
+
+function onOverseasChange() {
+  if (!form.delivery.overseas) {
+    form.platforms = (form.platforms || []).filter((code) => code !== 'amazon')
+  }
+}
+
 function deliveryPayload() {
   const packs = ['lighting']
   if (form.delivery.appliance) packs.push('appliance')
   if (form.delivery.personalCare) packs.push('personal_care')
-  return { packs, overseas: !!form.delivery.overseas }
+  return { packs, overseas: overseasOn.value }
 }
 
 function openEdit() {
@@ -963,9 +980,11 @@ function openEdit() {
   }
   form.brand = row.brand || ''
   form.mainModel = row.mainModel || ''
-  form.platforms = [...(row.platforms || [])]
-  if (!form.delivery.overseas) {
-    form.platforms = form.platforms.filter((code) => code !== 'amazon' && code !== 'shopee')
+  form.platforms = [...(row.platforms || [])].filter((code) => code !== 'shopee')
+  if ((form.platforms || []).includes('amazon')) {
+    form.delivery.overseas = true
+  } else if (!form.delivery.overseas) {
+    form.platforms = form.platforms.filter((code) => code !== 'amazon')
   }
   const products = row.channelProducts || {}
   form.channelProducts.jd = products.jd || ''
@@ -973,7 +992,6 @@ function openEdit() {
   form.channelProducts.douyin = products.douyin || ''
   form.channelProducts.xiaohongshu = products.xiaohongshu || ''
   form.channelProducts.amazon = products.amazon || ''
-  form.channelProducts.shopee = products.shopee || ''
   competitorsText.value = competitorNames.value.join(',')
   keywordsText.value = (row.keywords || []).join(',')
   editVisible.value = true
@@ -994,9 +1012,9 @@ async function saveProject() {
       taobao: form.channelProducts.taobao,
       douyin: form.channelProducts.douyin,
       xiaohongshu: form.channelProducts.xiaohongshu,
-      amazon: form.delivery.overseas ? form.channelProducts.amazon : '',
-      shopee: form.delivery.overseas ? form.channelProducts.shopee : '',
+      amazon: overseasOn.value ? form.channelProducts.amazon : '',
     },
+    competitorChannelProducts: project.value?.competitorChannelProducts || {},
   })
   ElMessage.success('已保存')
   editVisible.value = false

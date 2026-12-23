@@ -75,6 +75,9 @@ public class DataSourceTestService {
         if (!StringUtils.hasText(productId)) {
             throw BizException.of("VALIDATION_ERROR", "请先填一个商品ID再测");
         }
+        if ("shopee".equalsIgnoreCase(platform == null ? "" : platform.trim())) {
+            throw BizException.of("VALIDATION_ERROR", "当前先不接 Shopee");
+        }
         DataSourceProvider provider = adminService.requireProvider(providerId);
         DataSourceChannel channel = adminService.requireChannel(providerId, platform);
         if (!"GET".equalsIgnoreCase(channel.getHttpMethod())) {
@@ -143,7 +146,7 @@ public class DataSourceTestService {
                 && !resolved.path().equals(configuredPath.trim());
         boolean mappingNeedsFix = !requiredOk && !suggestedMapping.isEmpty();
         boolean ok = failure == null && code != null && code == 0 && itemCount > 0 && requiredOk && !listPathChanged;
-        BigDecimal cost = costOf(provider, itemCount);
+        BigDecimal cost = costOf(provider, 1);
         String message = failure != null
                 ? failure
                 : ok
@@ -253,11 +256,12 @@ public class DataSourceTestService {
         usageMapper.insert(usage);
     }
 
-    private static BigDecimal costOf(DataSourceProvider provider, int itemCount) {
-        if (provider.getPricePerItem() == null || itemCount <= 0) {
+    /** 测连通只打一次接口，按一次调用计价。 */
+    private static BigDecimal costOf(DataSourceProvider provider, int requestCount) {
+        if (provider.getPricePerItem() == null || requestCount <= 0) {
             return BigDecimal.ZERO;
         }
-        return provider.getPricePerItem().multiply(BigDecimal.valueOf(itemCount))
+        return provider.getPricePerItem().multiply(BigDecimal.valueOf(requestCount))
                 .setScale(2, java.math.RoundingMode.HALF_UP);
     }
 

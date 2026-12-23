@@ -30,6 +30,8 @@ spring:
     enabled: ${FLYWAY_ENABLED:true}
     locations: classpath:db/migration
     encoding: UTF-8
+    # 评论通道模板本身使用 ${productId} 这类占位，不能被 Flyway 当成迁移变量
+    placeholder-replacement: false
 
 management:
   endpoints:
