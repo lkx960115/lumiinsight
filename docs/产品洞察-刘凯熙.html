@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>产品洞察 · 作品介绍</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@420;560&family=Noto+Serif+SC:wght@560;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #08090d;
+    --ink: #f4f0e6;
+    --body: #d9d3c7;
+    --muted: #b7b1a4;
+    --dim: #8f897e;
+    --line: rgba(244, 240, 230, 0.1);
+    --accent: #e4b15a;
+    --accent-soft: rgba(228, 177, 90, 0.14);
+    --card: rgba(244, 240, 230, 0.035);
+    --serif: "Noto Serif SC", "Songti SC", "STSong", serif;
+    --sans: "PingFang SC", "Hiragino Sans GB", "Noto Sans SC", sans-serif;
+    --num: "Outfit", "DIN Alternate", "PingFang SC", sans-serif;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 64px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; color: var(--ink); font-family: var(--sans); }
+  button, input { font-family: inherit; }
+  body { display: grid; place-items: center; overflow: hidden; }
+  .deck {
+    container-type: size;
+    position: relative;
+    width: min(100vw, calc(100vh * 16 / 9));
+    height: min(100vh, calc(100vw * 9 / 16));
+    background:
+      radial-gradient(ellipse at 78% 42%, rgba(228, 177, 90, 0.16), transparent 46%),
+      radial-gradient(ellipse at 12% 88%, rgba(228, 177, 90, 0.06), transparent 32%),
+      var(--bg);
+    overflow: hidden;
+    perspective: 1400px;
+  }
+  #world { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .veil {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: linear-gradient(90deg, rgba(8,9,13,0.55) 0%, rgba(8,9,13,0.28) 48%, rgba(8,9,13,0.08) 100%);
+    transition: background 0.45s linear;
+  }
+  .deck.talk .veil {
+    background: linear-gradient(90deg, rgba(8,9,13,0.94) 0%, rgba(8,9,13,0.9) 58%, rgba(8,9,13,0.72) 100%);
+  }
+  .crystal {
+    position: absolute; z-index: 0; right: 2%; top: 50%;
+    width: 48cqw; height: 48cqw; transform: translateY(-52%);
+    pointer-events: none; perspective: 900px;
+  }
+  .deck.talk .crystal { opacity: 0.16; top: 8%; right: -8%; transform: none; }
+  .deck.finale-on .crystal {
+    width: 72cqw; height: 72cqw; left: 62%; right: auto; top: 6%;
+    opacity: 0.55; transform: none;
+  }
+  .deck.finale-on .veil {
+    background: radial-gradient(ellipse at 50% 38%, rgba(8,9,13,0.15), rgba(8,9,13,0.72) 62%, rgba(8,9,13,0.92));
+  }
+  .tilt, .gyro { width: 100%; height: 100%; transform-style: preserve-3d; }
+  .gyro { animation: gyro 28s linear infinite; }
+  @keyframes gyro { to { transform: rotateY(360deg); } }
+  .orbit, .core, .facet {
+    position: absolute; left: 50%; top: 50%; display: block;
+  }
+  .orbit {
+    border-radius: 50%;
+    border: 1.5px solid rgba(228, 177, 90, 0.72);
+    box-shadow: 0 0 28px rgba(228, 177, 90, 0.22);
+  }
+  .orbit.a { width: 78%; height: 78%; transform: translate(-50%, -50%) rotateX(74deg); }
+  .orbit.b { width: 62%; height: 62%; transform: translate(-50%, -50%) rotateX(74deg) rotateY(64deg); border-color: rgba(244,240,230,0.55); }
+  .orbit.c { width: 90%; height: 90%; transform: translate(-50%, -50%) rotateY(78deg); border-style: dashed; opacity: 0.7; }
+  .core {
+    width: 16%; height: 16%;
+    transform: translate(-50%, -50%) translateZ(24px);
+    border-radius: 50%;
+    background: radial-gradient(circle, #fff8ec 0%, #e4b15a 46%, rgba(228,177,90,0) 72%);
+    box-shadow: 0 0 48px rgba(228, 177, 90, 0.85);
+  }
+  .facet {
+    padding: 8px 14px; border-radius: 999px;
+    background: rgba(244, 240, 230, 0.06);
+    color: rgba(244, 240, 230, 0.72);
+    font-family: var(--serif);
+    font-size: max(13px, 1.05cqw); letter-spacing: 0.14em; white-space: nowrap;
+    border: 1px solid rgba(228, 177, 90, 0.28);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 0 24px rgba(228, 177, 90, 0.08);
+    opacity: 0.78;
+  }
+  .f1 { transform: translate(-50%, -50%) translateY(-46%) translateZ(40px); }
+  .f2 { transform: translate(-50%, -50%) translateX(-48%) translateZ(20px); }
+  .f3 { transform: translate(-50%, -50%) translateX(48%) translateZ(20px); }
+  .grain {
+    position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0.1;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.55'/></svg>");
+    mix-blend-mode: overlay;
+  }
+  .slide {
+    position: absolute; inset: 0; z-index: 2;
+    padding: 5.6cqh 5.2cqw 6.4cqh;
+    display: flex; flex-direction: column; justify-content: center;
+    opacity: 0; pointer-events: none;
+    transform: translateY(40px) scale(0.96);
+    transition: opacity 0.5s ease, transform 0.55s cubic-bezier(.22,.9,.3,1);
+  }
+  .slide.on { z-index: 3; pointer-events: auto; opacity: 1; transform: none; }
+  .slide.out { opacity: 0; transform: translateY(-28px) scale(1.04); }
+  .slide .card, .slide .step, .slide .row, .slide .numbox, .slide .six > div {
+    opacity: 0; transform: translateY(18px);
+  }
+  .slide.on .card, .slide.on .step, .slide.on .row, .slide.on .numbox, .slide.on .six > div {
+    animation: rise 0.48s cubic-bezier(.22,.9,.3,1) both;
+  }
+  .slide.on .card:nth-child(2), .slide.on .step:nth-child(2), .slide.on .row:nth-child(2), .slide.on .numbox:nth-child(2), .slide.on .six > div:nth-child(2) { animation-delay: 0.05s; }
+  .slide.on .card:nth-child(3), .slide.on .step:nth-child(3), .slide.on .row:nth-child(3), .slide.on .numbox:nth-child(3), .slide.on .six > div:nth-child(3) { animation-delay: 0.1s; }
+  .slide.on .card:nth-child(4), .slide.on .step:nth-child(4), .slide.on .row:nth-child(4), .slide.on .six > div:nth-child(4) { animation-delay: 0.15s; }
+  .slide.on .card:nth-child(5), .slide.on .step:nth-child(5), .slide.on .row:nth-child(5), .slide.on .six > div:nth-child(5) { animation-delay: 0.2s; }
+  .slide.on .card:nth-child(6), .slide.on .step:nth-child(6), .slide.on .row:nth-child(6), .slide.on .six > div:nth-child(6) { animation-delay: 0.25s; }
+  .slide.on .row:nth-child(7) { animation-delay: 0.3s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+  .mask {
+    position: absolute; inset: 0; z-index: 6;
+    background: rgba(0,0,0,0.55);
+    display: grid; place-items: center;
+  }
+  .mask[hidden] { display: none; }
+  .sheet {
+    width: min(34em, 78%);
+    background: #12141c;
+    border-radius: 22px;
+    padding: var(--s6);
+    box-shadow: 0 40px 90px rgba(0,0,0,0.45);
+    animation: sheetIn 0.4s cubic-bezier(.22,.9,.3,1) both;
+  }
+  @keyframes sheetIn { from { opacity: 0; transform: translateY(28px) scale(0.96); } to { opacity: 1; transform: none; } }
+  .sheet button {
+    margin-top: var(--s5);
+    background: var(--accent-soft); color: var(--accent);
+    border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer;
+  }
+  .spark { display: flex; align-items: flex-end; gap: 10px; height: 72px; margin: 12px 0 8px; }
+  .spark i {
+    flex: 1; display: block; height: var(--h); border-radius: 6px 6px 2px 2px;
+    background: linear-gradient(180deg, #f0d7a2, #e4b15a);
+    transform: scaleY(0); transform-origin: bottom;
+  }
+  .slide.on .spark i { animation: grow 0.5s cubic-bezier(.22,.9,.3,1) both; }
+  .wave { width: 100%; height: 72px; margin-top: 8px; }
+  .wave path {
+    fill: none; stroke: #e4b15a; stroke-width: 2.5;
+    stroke-linecap: round; stroke-dasharray: 480; stroke-dashoffset: 480;
+  }
+  .slide.on .wave path { animation: draw 1s cubic-bezier(.22,.9,.3,1) both; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  button.col { background: none; border: 0; color: inherit; cursor: pointer; font: inherit; padding: 0; }
+  button.col:hover i { filter: brightness(1.2); }
+  .kicker {
+    font-size: max(13px, 1.15cqw);
+    letter-spacing: 0.22em;
+    color: var(--accent);
+    margin-bottom: var(--s4);
+  }
+  h1 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: max(56px, 6.6cqw);
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    max-width: 11em;
+  }
+  h2 {
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: max(34px, 3.15cqw);
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+    max-width: 16em;
+  }
+  .lede {
+    margin-top: var(--s5);
+    max-width: 38em;
+    font-size: max(18px, 1.55cqw);
+    line-height: 1.65;
+    color: var(--body);
+  }
+  .sub {
+    margin-top: var(--s4);
+    color: var(--muted);
+    font-size: max(15px, 1.25cqw);
+    line-height: 1.6;
+    max-width: 40em;
+  }
+  .meta {
+    margin-top: var(--s7);
+    display: flex; gap: var(--s6); flex-wrap: wrap;
+    color: var(--muted);
+    font-size: max(14px, 1.15cqw);
+  }
+  .meta b { color: var(--ink); font-weight: 500; }
+  .foot {
+    position: absolute; left: 5.2cqw; right: 5.2cqw; bottom: 2.6cqh;
+    display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+    color: var(--dim); font-size: max(12px, 1.05cqw); letter-spacing: 0.04em;
+    z-index: 4; pointer-events: none;
+  }
+  .foot span, .foot .dots, .foot .dots button { pointer-events: auto; }
+  .dots { display: flex; gap: 8px; align-items: center; justify-self: center; }
+  .foot > span { justify-self: start; }
+  .dots button {
+    width: 8px; height: 8px; border-radius: 99px; border: 0;
+    background: rgba(244,240,230,0.28); cursor: pointer; padding: 0;
+  }
+  .dots button.on { background: var(--accent); transform: scale(1.25); }
+  .nav {
+    position: absolute; right: 2.2cqw; bottom: 2.2cqh; z-index: 5;
+    display: flex; gap: 8px;
+  }
+  .nav button, .full {
+    background: rgba(244,240,230,0.06);
+    color: var(--ink);
+    border: 0;
+    width: 36px; height: 36px; border-radius: 999px;
+    cursor: pointer;
+  }
+  .full {
+    position: absolute; top: 2.4cqh; right: 2.2cqw; z-index: 5;
+    width: auto; padding: 0 14px; border-radius: 999px;
+    font-size: 12px; letter-spacing: 0.12em; color: var(--muted);
+  }
+  .grid3, .grid2, .rows, .nums, .six { margin-top: var(--s6); }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4); }
+  .grid2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: var(--s6); align-items: stretch; }
+  .card {
+    background: var(--card);
+    border-radius: 18px;
+    padding: var(--s5);
+    min-height: 0;
+  }
+  .card .n {
+    font-family: var(--num);
+    color: var(--accent);
+    font-size: max(13px, 1.1cqw);
+    letter-spacing: 0.14em;
+  }
+  .card h3 {
+    font-family: var(--serif);
+    font-size: max(22px, 1.7cqw);
+    font-weight: 700;
+    margin: var(--s3) 0 var(--s3);
+  }
+  .card p, .row p, .mini {
+    color: var(--muted);
+    font-size: max(15px, 1.22cqw);
+    line-height: 1.55;
+  }
+  .steps { margin-top: var(--s6); display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s4) var(--s5); }
+  .step .n { font-family: var(--num); color: var(--accent); font-size: max(13px, 1.05cqw); letter-spacing: 0.16em; }
+  .step h3 { font-family: var(--serif); font-size: max(22px, 1.65cqw); margin: 8px 0; }
+  .beam {
+    margin-top: var(--s5);
+    height: 2px; background: rgba(244,240,230,0.08); border-radius: 99px; overflow: hidden;
+  }
+  .beam i {
+    display: block; height: 100%; width: 100%; background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    transform: scaleX(0); transform-origin: left center;
+  }
+  .slide.on .beam i { animation: scan 0.8s cubic-bezier(.22,.9,.3,1) both; }
+  @keyframes scan { to { transform: scaleX(1); } }
+  .rows { display: flex; flex-direction: column; gap: 10px; }
+  .row {
+    display: grid;
+    grid-template-columns: 48px max-content 1fr auto;
+    gap: var(--s4);
+    align-items: center;
+    padding: 10px 16px;
+    background: var(--card);
+    border-radius: 14px;
+  }
+  .row .n { font-family: var(--num); color: var(--accent); font-size: max(16px, 1.3cqw); }
+  .row strong { font-family: var(--serif); font-size: max(18px, 1.35cqw); font-weight: 700; white-space: nowrap; }
+  .tag {
+    font-size: 12px; letter-spacing: 0.08em; color: var(--accent);
+    background: var(--accent-soft); padding: 4px 8px; border-radius: 999px; white-space: nowrap;
+  }
+  .tag.now { color: var(--body); background: rgba(244,240,230,0.08); }
+  .nums { display: grid; grid-template-columns: 1.2fr 1fr 0.9fr; gap: var(--s4); }
+  .numbox h3 {
+    font-family: var(--num);
+    font-weight: 560;
+    font-size: max(40px, 3.6cqw);
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--ink);
+  }
+  .numbox h3 em { font-style: normal; color: var(--accent); }
+  .numbox p { margin-top: var(--s4); }
+  .split { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s5); min-height: 0; }
+  .pair { display: grid; gap: 10px; }
+  .sku, .pair-head {
+    display: grid; grid-template-columns: 4.5em 1fr 1fr; gap: 8px; align-items: center;
+  }
+  .sku { padding: 8px 0; }
+  .pair-head { margin-top: 14px; color: var(--muted); font-size: max(12px, 1cqw); }
+  .pair-head span:nth-child(2) { color: var(--accent); }
+  .legend { display: flex; gap: 16px; margin-top: 10px; color: var(--muted); font-size: max(12px, 1cqw); }
+  .legend i { display: inline-block; width: 18px; height: 8px; border-radius: 99px; margin-right: 6px; vertical-align: middle; }
+  .legend .gold { background: var(--accent); }
+  .legend .gray { background: rgba(244,240,230,0.45); }
+  .spark i.on { outline: 2px solid #f4f0e6; outline-offset: 2px; }
+  .chart-cap { margin-top: 8px; color: var(--muted); font-size: max(12px, 1cqw); }
+  .sku b { font-size: max(14px, 1.15cqw); font-weight: 500; }
+  .track { height: 8px; background: rgba(244,240,230,0.08); border-radius: 99px; overflow: hidden; }
+  .track i { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left center; }
+  .track.ghost i { background: rgba(244,240,230,0.45); }
+  .slide.on .track i { animation: fillx 0.55s cubic-bezier(.22,.9,.3,1) both; }
+  @keyframes fillx { to { transform: scaleX(var(--x, 1)); } }
+  .slide.on .d1 { animation-delay: 0.05s; }
+  .slide.on .d2 { animation-delay: 0.12s; }
+  .slide.on .d3 { animation-delay: 0.18s; }
+  .slide.on .d4 { animation-delay: 0.24s; }
+  .quote { color: var(--body); font-family: var(--serif); font-size: max(16px, 1.3cqw); line-height: 1.55; }
+  .stage {
+    margin-top: var(--s5);
+    height: 46cqh;
+    perspective: 900px;
+    display: grid;
+    place-items: center;
+  }
+  .slide.on .board { animation: tiltIn 0.6s cubic-bezier(.22,.9,.3,1) both; }
+  @keyframes tiltIn { from { opacity: 0; transform: rotateX(2deg) rotateY(6deg) scale(0.96); } to { opacity: 1; transform: rotateX(4deg) rotateY(-6deg) scale(1); } }
+  .board {
+    width: min(100%, 920px);
+    transform: rotateX(4deg) rotateY(-6deg);
+    transform-style: preserve-3d;
+    background: linear-gradient(180deg, rgba(244,240,230,0.06), rgba(244,240,230,0.02));
+    border-radius: 20px;
+    padding: var(--s5);
+    box-shadow: 0 30px 80px rgba(0,0,0,0.35);
+  }
+  .board head, .board .bh {
+    display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--s4);
+  }
+  .bars { display: flex; align-items: flex-end; gap: 16px; height: 22cqh; }
+  .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 8px; height: 100%; }
+  .col i {
+    display: block; width: 100%; border-radius: 8px 8px 2px 2px;
+    background: linear-gradient(180deg, #f0d7a2, #e4b15a);
+    transform: scaleY(0); transform-origin: bottom center;
+    height: var(--h);
+  }
+  .slide.on .col i { animation: grow 0.55s cubic-bezier(.22,.9,.3,1) both; }
+  .col:nth-child(2) i { animation-delay: 0.06s; }
+  .col:nth-child(3) i { animation-delay: 0.12s; }
+  .col:nth-child(4) i { animation-delay: 0.18s; }
+  .col:nth-child(5) i { animation-delay: 0.24s; }
+  @keyframes grow { to { transform: scaleY(1); } }
+  .col span { color: var(--dim); font-size: 12px; }
+  .col b { color: var(--ink); font-size: max(13px, 1.05cqw); font-weight: 500; }
+  .search {
+    margin-top: var(--s4);
+    background: rgba(8,9,13,0.45);
+    border-radius: 999px;
+    padding: 10px 14px;
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+  }
+  .chip {
+    border-radius: 999px; padding: 4px 10px;
+    background: var(--accent-soft); color: var(--accent);
+    font-size: 13px;
+  }
+  .months { display: flex; gap: 8px; margin-top: var(--s4); }
+  .months button {
+    flex: 1; background: transparent; color: var(--muted); border: 0;
+    border-top: 2px solid rgba(244,240,230,0.12);
+    padding-top: 8px; cursor: pointer; text-align: left; font-size: 13px;
+  }
+  .months button.on { color: var(--accent); border-top-color: var(--accent); }
+  .frame { min-height: 7.5em; }
+  .six { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 28px; }
+  .six div { display: grid; grid-template-columns: 36px 1fr; gap: 12px; align-items: start; }
+  .six .n { font-family: var(--num); color: var(--accent); font-size: 18px; }
+  .say h3 { font-size: max(28px, 2.15cqw); line-height: 1.28; }
+  .say .pair-line { color: var(--ink); font-family: var(--serif); font-size: max(18px, 1.35cqw); line-height: 1.7; }
+  .finale { justify-content: flex-end; padding-bottom: 9cqh; }
+  .finale h1 { font-size: max(58px, 5.8cqw); max-width: 16em; line-height: 1.2; }
+  .horizon {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px;
+    margin-top: 36px; width: 100%;
+  }
+  .horizon span {
+    display: block; padding-top: 14px;
+    border-top: 1px solid rgba(228,177,90,0.5);
+    font-family: var(--serif); font-size: max(22px, 1.8cqw); letter-spacing: 0.34em;
+    color: var(--accent);
+  }
+  .finale .lede {
+    margin-top: 28px; max-width: none;
+    font-family: var(--serif); font-size: max(24px, 2cqw); color: var(--ink);
+  }
+  .finale .meta { margin-top: 36px; }
+  .slide.on .horizon span { animation: rise 0.55s cubic-bezier(.22,.9,.3,1) both; }
+  .slide.on .horizon span:nth-child(2) { animation-delay: 0.08s; }
+  .slide.on .horizon span:nth-child(3) { animation-delay: 0.16s; }
+  .slide.on .horizon span:nth-child(4) { animation-delay: 0.24s; }
+  .note { margin-top: var(--s4); color: var(--dim); font-size: max(13px, 1.05cqw); }
+  .roles { grid-template-columns: repeat(4, 1fr); }
+  .shot {
+    margin-top: var(--s4);
+    border: 1px dashed rgba(228,177,90,0.35);
+    border-radius: 16px;
+    padding: 18px 20px;
+    background: rgba(8,9,13,0.28);
+    color: var(--dim);
+    font-size: max(13px, 1.05cqw);
+    line-height: 1.55;
+  }
+  .shot b { color: var(--accent); font-weight: 500; }
+  .pair-shot {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: 0.92fr 1.08fr;
+    gap: var(--s5);
+    align-items: stretch;
+    min-height: 0;
+    flex: 1;
+  }
+  .pair-shot > :last-child {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 0;
+  }
+  .pair-shot .copy { display: flex; flex-direction: column; gap: 12px; justify-content: center; }
+  .pair-shot .copy p {
+    color: var(--muted);
+    font-size: max(15px, 1.22cqw);
+    line-height: 1.55;
+  }
+  .shot-frame {
+    border-radius: 14px;
+    overflow: hidden;
+    background: #0c0d12;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.35), 0 0 0 1px rgba(228,177,90,0.18);
+    aspect-ratio: 16 / 10;
+    max-height: 52cqh;
+    cursor: zoom-in;
+  }
+  .shot-frame img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    object-position: top center;
+    background: #0c0d12;
+  }
+  .slide[data-scene="overview"] .shot-frame,
+  .slide[data-scene="check"] .shot-frame {
+    aspect-ratio: auto;
+    max-height: none;
+    height: auto;
+    background: transparent;
+  }
+  .slide[data-scene="overview"] .shot-frame img,
+  .slide[data-scene="check"] .shot-frame img {
+    height: auto;
+    object-fit: fill;
+    background: transparent;
+  }
+  .shot-cap {
+    margin-top: 8px;
+    color: var(--dim);
+    font-size: max(12px, 1cqw);
+  }
+  .slide[data-scene="source"] {
+    justify-content: flex-start;
+    padding-top: 4.4cqh;
+  }
+  .slide[data-scene="source"] h2 { max-width: none; }
+  .source-copy {
+    margin-top: 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .source-copy p {
+    color: var(--muted);
+    font-size: max(15px, 1.18cqw);
+    line-height: 1.5;
+  }
+  .source-shots {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .source-shots figure {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .source-shots .shot-frame {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    max-height: none;
+    height: auto;
+  }
+  .source-shots .shot-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .source-shots figcaption {
+    color: var(--dim);
+    font-size: max(12px, 0.98cqw);
+    line-height: 1.4;
+  }
+  .extend-grid {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+    align-items: start;
+  }
+  .extend-grid article {
+    display: grid;
+    grid-template-rows: auto 4.6em auto;
+    align-items: start;
+    gap: 10px;
+  }
+  .extend-grid h3 {
+    font-family: var(--serif);
+    font-size: max(22px, 1.6cqw);
+    font-weight: 700;
+  }
+  .extend-grid p {
+    color: var(--muted);
+    font-size: max(14px, 1.12cqw);
+    line-height: 1.5;
+  }
+  .extend-grid .shot-frame {
+    flex: none;
+    height: 24cqh;
+    max-height: 24cqh;
+    aspect-ratio: auto;
+  }
+  .extend-grid .shot-frame img {
+    object-fit: contain;
+    object-position: top center;
+  }
+  button.shot-frame {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    cursor: zoom-in;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+  .zoom {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    display: grid;
+    place-items: center;
+    padding: 4vh 4vw;
+    background: rgba(6, 7, 10, 0.9);
+    cursor: zoom-out;
+  }
+  .zoom[hidden] { display: none; }
+  .zoom img {
+    max-width: min(94vw, 1680px);
+    max-height: 90vh;
+    image-rendering: auto;
+    object-fit: contain;
+    border-radius: 14px;
+    box-shadow: 0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(228,177,90,0.22);
+    background: #0c0d12;
+  }
+  .flow {
+    margin-top: var(--s5);
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+  }
+  .flow-card {
+    background: var(--card);
+    border-radius: 16px;
+    padding: 16px 14px;
+    min-height: 0;
+  }
+  .flow-card .mark {
+    display: inline-block;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    padding: 3px 8px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  .flow-card .mark.ai {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .flow-card .mark.rule {
+    color: var(--body);
+    background: rgba(244,240,230,0.08);
+  }
+  .flow-card h3 {
+    font-family: var(--serif);
+    font-size: max(18px, 1.35cqw);
+    margin: 0 0 8px;
+  }
+  .flow-card p {
+    color: var(--muted);
+    font-size: max(13px, 1.05cqw);
+    line-height: 1.5;
+  }
+  .flow-legend {
+    margin-top: var(--s4);
+    display: flex; gap: 18px; flex-wrap: wrap;
+    color: var(--dim); font-size: max(13px, 1.05cqw);
+  }
+  .flow-legend i {
+    display: inline-block; width: 8px; height: 8px; border-radius: 99px;
+    margin-right: 6px; vertical-align: middle;
+  }
+  .flow-legend .ai i { background: var(--accent); }
+  .flow-legend .rule i { background: rgba(244,240,230,0.45); }
+  .dash {
+    margin-top: 8px;
+    display: flex; flex-direction: column; gap: 22px;
+    padding: 28px 32px 24px;
+    border-radius: 28px;
+    background:
+      radial-gradient(ellipse at 12% 0%, rgba(228,177,90,0.2), transparent 36%),
+      #12141c;
+    box-shadow: 0 0 0 1px rgba(228,177,90,0.22), 0 24px 60px rgba(0,0,0,0.28);
+  }
+  .dash-top { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; }
+  .dash-top h2 { font-size: max(36px, 3.4cqw); }
+  .dash-top .when { color: var(--muted); font-size: max(14px, 1.15cqw); letter-spacing: 0.08em; }
+  .dash-main { display: grid; grid-template-columns: 220px 1.2fr 0.82fr; gap: 28px; align-items: center; }
+  .gauge { position: relative; width: 200px; height: 200px; }
+  .gauge svg { width: 200px; height: 200px; }
+  .gauge circle { fill: none; stroke-width: 10; }
+  .gauge .ring-bg { stroke: rgba(244,240,230,0.1); }
+  .gauge .fg {
+    stroke: #e4b15a; stroke-linecap: round;
+    stroke-dasharray: 502; stroke-dashoffset: 502;
+    transform: rotate(-90deg); transform-origin: 100px 100px;
+    filter: drop-shadow(0 0 8px rgba(228,177,90,0.45));
+  }
+  .slide.on .gauge .fg { animation: ring 1.1s cubic-bezier(.22,.9,.3,1) forwards; }
+  @keyframes ring { to { stroke-dashoffset: 412; } }
+  .gauge-num {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+  }
+  .gauge-num strong {
+    display: flex; align-items: baseline; white-space: nowrap;
+    font-family: var(--num); font-weight: 560; font-size: 52px; letter-spacing: -0.04em; line-height: 1;
+  }
+  .gauge-num small { font-size: 0.42em; margin-left: 2px; color: var(--accent); font-family: var(--sans); }
+  .gauge-num span { margin-top: 6px; color: var(--dim); font-size: 13px; letter-spacing: 0.16em; }
+  .rank { display: flex; flex-direction: column; gap: 16px; }
+  .issue {
+    display: grid; grid-template-columns: 72px 1fr 36px; gap: 12px; align-items: center;
+    width: 100%; background: transparent; border: 0; color: inherit; text-align: left;
+    cursor: pointer; border-radius: 10px; padding: 4px 6px; margin: 0 -6px;
+  }
+  .issue b { font-family: var(--serif); font-size: 20px; font-weight: 700; }
+  .issue.on b, .issue:hover b { color: var(--accent); }
+  .dash-quote {
+    margin-top: 10px; max-width: 28em;
+    color: var(--body); font-family: var(--serif);
+    font-size: max(15px, 1.15cqw); line-height: 1.5;
+  }
+  @keyframes quoteIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  .issue em { font-style: normal; font-family: var(--num); color: var(--accent); text-align: right; }
+  .issue .track { height: 10px; }
+  .issue .track i { box-shadow: 0 0 12px rgba(228,177,90,0.35); }
+  .signals { display: flex; flex-direction: column; gap: 12px; }
+  .sig {
+    width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer;
+    padding: 14px 16px; border-radius: 16px; border: 0;
+    background: rgba(8,9,13,0.35);
+    opacity: 0; transform: translateY(12px);
+  }
+  .sig.on, .sig:hover { box-shadow: inset 0 0 0 1px rgba(228,177,90,0.55); }
+  .slide.on .sig { animation: rise 0.5s cubic-bezier(.22,.9,.3,1) both; }
+  .slide.on .sig:nth-child(2) { animation-delay: 0.1s; }
+  .slide.on .sig:nth-child(3) { animation-delay: 0.18s; }
+  .sig i { display: block; color: var(--accent); font-style: normal; font-size: 12px; letter-spacing: 0.14em; margin-bottom: 4px; }
+  .sig b { font-weight: 500; font-size: max(15px, 1.2cqw); }
+  .plats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+  .plat { padding-top: 12px; box-shadow: inset 0 1px 0 rgba(244,240,230,0.08); }
+  .plat span { color: var(--dim); font-size: 13px; letter-spacing: 0.08em; }
+  .plat strong {
+    display: block; margin: 4px 0 8px;
+    font-family: var(--num); font-weight: 560; font-size: max(22px, 1.8cqw); letter-spacing: -0.03em;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .beam i, .track i, .col i, .gyro, .spark i, .wave path, .sheet, .gauge .fg, .rule { animation: none !important; }
+    .rule { transform: none; }
+    .gauge .fg { stroke-dashoffset: 412; }
+    .slide, .slide .card, .slide .step, .slide .row, .slide .numbox, .slide .six > div { transition: none; animation: none; opacity: 1; transform: none; }
+    .slide:not(.on) { opacity: 0; }
+    .track i, .col i, .spark i { transform: none !important; }
+  }
+</style>
+</head>
+<body>
+<div class="deck" id="deck">
+  <div class="crystal" aria-hidden="true">
+    <div class="tilt" id="tilt">
+      <div class="gyro">
+        <i class="orbit a"></i>
+        <i class="orbit b"></i>
+        <i class="orbit c"></i>
+        <b class="core"></b>
+      </div>
+      <span class="facet f1">亮度</span>
+      <span class="facet f2">原评</span>
+      <span class="facet f3">爆品</span>
+    </div>
+  </div>
+  <div class="veil"></div>
+  <div class="grain"></div>
+  <button class="full" id="full" type="button">全屏</button>
+
+  <section class="slide on" data-scene="hero">
+    <p class="kicker">作品介绍 · 2026.11</p>
+    <h1>产品洞察</h1>
+    <p class="lede">面向品牌的产品、运营和市场，自动聚合小红书、京东、淘宝、抖音、亚马逊等平台评论，生成单品/竞品口碑、痛点与趋势报告，辅助选品、改品、定价和营销。</p>
+    <div class="meta">
+      <span>作者 <b>刘凯熙</b></span>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">01 · 问题</p>
+    <h2>产品评论太多，难归类，结论对不上原评。</h2>
+    <div class="grid3">
+      <article class="card"><p class="n">读不完</p><h3>一百多条差评</h3><p>光「亮度」一百三十七条，按每条十五秒估算，大约要读半小时。</p></article>
+      <article class="card"><p class="n">口径乱</p><h3>各人各归纳</h3><p>没有固定方面，这个月叫「太亮」，下个月叫「刺眼」，报告没法连着看。</p></article>
+      <article class="card"><p class="n">无出处</p><h3>结论点不回原评</h3><p>把评论丢进对话框，能说出一段话，却对不上是哪条、哪个月、哪个平台。</p></article>
+    </div>
+    <p class="note">价值不在多一个聊天窗口，而在把评论收成能核对、能支撑决策的洞察。</p>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">02 · 角色</p>
+    <h2>不同角色，关注的视角不同。</h2>
+    <div class="grid3 roles">
+      <article class="card"><p class="n">品牌负责人</p><h3>本月关注的方向</h3><p>看一览和预警。打开这一页，就能定这个月先看哪一类。</p></article>
+      <article class="card"><p class="n">产品</p><h3>问题落在哪一类</h3><p>看方面归并和爆品拆解。差评收成几类，每一类都能点回原评。</p></article>
+      <article class="card"><p class="n">运营</p><h3>哪个平台在变差</h3><p>看各平台声量、竞品对照和搜索。负向变多、声量突然下降，都会留在项目里，方便回头看。</p></article>
+      <article class="card"><p class="n">市场</p><h3>舆情与海外口径</h3><p>看舆情突发和海外评论。结论用中文写，原评保留原文，对外怎么说都能对上出处。</p></article>
+    </div>
+  </section>
+
+  <section class="slide" data-scene="overview">
+    <p class="kicker">03 · 一览</p>
+    <h2>打开项目，先看这个月关注的方向。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <p>进来第一眼就是结论：这个月关注的方向，依据是哪句原话。</p>
+        <p>点一条问题，或者点灯上的位置，标题和原话一起换。</p>
+        <p>想核对时，在右边直接问这些评论。回答只根据这批评论，找不到原话就不下结论。</p>
+        <p class="note">曜白 360 客厅吸顶灯 · 2026 年 10 月</p>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/03-project-brief.png" alt="项目里的本月判断" />
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">04 · 方法</p>
+    <h2>从收评论到出洞察，一共六步。</h2>
+    <div class="steps">
+      <div class="step"><p class="n">01</p><h3>自动获取</h3><p class="mini">京东、淘宝、抖音、小红书、亚马逊的评论，多家数据源拉进同一张表。</p></div>
+      <div class="step"><p class="n">02</p><h3>规则洗净</h3><p class="mini">去重、去掉广告、手机号不回显。这一步主要靠规则。</p></div>
+      <div class="step"><p class="n">03</p><h3>读方面</h3><p class="mini">词典定边界。模型认不同说法，例如「不够亮」和「越来越暗」都算亮度。</p></div>
+      <div class="step"><p class="n">04</p><h3>挂回原评</h3><p class="mini">每句结论都能点回原文。点开能看到平台、时间和原话。</p></div>
+      <div class="step"><p class="n">05</p><h3>输出洞察</h3><p class="mini">月度报告、问原评、口碑预警、竞品对照。可带走表格、文稿、PDF、PPT。</p></div>
+      <div class="step"><p class="n">06</p><h3>按月对照</h3><p class="mini">负向抬头、新槽点、声量骤降记进项目，方便按月回看。</p></div>
+    </div>
+    <div class="beam" aria-hidden="true"><i></i></div>
+    <p class="note">下一步单独画清：哪几步用模型，哪几步仍靠规则。</p>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">05 · 模型环节</p>
+    <h2>这些环节用了模型，其余靠规则。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <p><b style="color:var(--accent)">用模型：</b>方面情感、整句情感、差评归并、报告摘要、问原评、预警说明、向量检索。</p>
+        <p><b style="color:var(--body)">靠规则：</b>洗净去重、按月对照统计；主模型关掉或没 Key 时自动切备用。</p>
+        <p>右图是后台「分析用途」真实配置：先定这件事用哪家模型。</p>
+        <div class="flow-legend" style="margin-top:8px">
+          <span class="ai"><i></i>模型</span>
+          <span class="rule"><i></i>规则 / 配置</span>
+        </div>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/02-llm-purposes.png" alt="分析用途配置截图" />
+        </button>
+        <p class="shot-cap">系统截图 · 模型配置 / 分析用途</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide" data-scene="check">
+    <p class="kicker">06 · 可核对</p>
+    <h2>模型认说法与归类；写出的判断必须挂回原评。</h2>
+    <div class="pair-shot">
+      <div class="copy">
+        <article class="card" style="padding:16px 18px">
+          <p class="n">读懂</p>
+          <h3 style="font-size:max(20px,1.5cqw)">不同说法，同一方面</h3>
+          <p>「不够亮」「越来越暗」「刺眼」收成亮度。</p>
+        </article>
+        <article class="card" style="padding:16px 18px">
+          <p class="n">归并</p>
+          <h3 style="font-size:max(20px,1.5cqw)">一百多条，收成几类</h3>
+          <p>字面不像的差评也能收成具体问题。</p>
+        </article>
+        <article class="card" style="padding:16px 18px">
+          <p class="n">守住</p>
+          <h3 style="font-size:max(20px,1.5cqw)">没有原评，就不写</h3>
+          <p>摘要、问答、预警都挂原评；页上有「问原评」入口。</p>
+        </article>
+      </div>
+      <div>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/06-ask-review.png" alt="报告页右侧打开问原评" />
+        </button>
+        <p class="shot-cap">报告 · 右侧「问原评」</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">07 · 读得怎么样</p>
+    <h2>换种说法，模型也能认出来。</h2>
+    <div class="grid3">
+      <article class="card say">
+        <p class="n">认得出</p>
+        <h3>十条里，认出九条</h3>
+        <p>亮度方面的差评。以前十条大约只能认出三条。刺眼、漏光也算亮度。</p>
+      </article>
+      <article class="card say">
+        <p class="n">收得拢</p>
+        <h3>用词不同，也是一类</h3>
+        <p class="pair-line">「忽冷忽暖」<br/>「没有暖光档」</p>
+        <p>字面上对不上，说的是同一件事。</p>
+      </article>
+      <article class="card say">
+        <p class="n">不串味</p>
+        <h3>刺眼就是刺眼</h3>
+        <p>归进这一类的，都在说刺眼。孔位、色温不会混进来。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="slide" data-scene="time">
+    <p class="kicker">08 · 爆品与舆情</p>
+    <h2>一边对照爆品卖点，一边沿时间看舆情变化。</h2>
+    <div class="split">
+      <article class="card">
+        <p class="n">爆品拆解</p>
+        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;">对照一款轨道灯</h3>
+        <p class="mini">条越长，这个方面被提到的越多。安装是爆品的卖点，亮度是本品被骂最多的地方。</p>
+        <div class="legend"><span><i class="gold"></i>爆品好评</span><span><i class="gray"></i>本品差评</span></div>
+        <div class="pair-head"><span></span><span>爆品好评</span><span>本品差评</span></div>
+        <div class="pair">
+          <div class="sku"><b>安装</b><div class="track"><i style="--x:.86"></i></div><div class="track ghost"><i style="--x:.28"></i></div></div>
+          <div class="sku"><b>色温</b><div class="track"><i style="--x:.74"></i></div><div class="track ghost"><i style="--x:.4"></i></div></div>
+          <div class="sku"><b>亮度</b><div class="track"><i style="--x:.52"></i></div><div class="track ghost"><i style="--x:.8"></i></div></div>
+        </div>
+        <p class="quote" style="margin-top:16px">爆品原话：「免打孔，租房也能装。」<br/>本品原话：「躺下有点刺眼。」</p>
+      </article>
+      <article class="card">
+        <p class="n">舆情 · 按月看评论量</p>
+        <p class="chart-cap">柱子越高，这个月评论越多。10 月突然升高，是因为外面在说漏电。</p>
+        <div class="spark" id="spark" aria-hidden="true">
+          <i style="--h:36%"></i><i class="on" style="--h:48%"></i><i style="--h:92%"></i><i style="--h:42%"></i>
+        </div>
+        <div class="months" id="months">
+          <button type="button" data-i="0">6 月</button>
+          <button type="button" data-i="1" class="on">8 月</button>
+          <button type="button" data-i="2">10 月</button>
+          <button type="button" data-i="3">11 月</button>
+        </div>
+        <h3 style="font-family:var(--serif); font-size:max(22px,1.6cqw); margin:8px 0 4px;" id="mood-title">8 月 · 竞品靠好安装被夸</h3>
+        <p class="quote" id="mood-copy">竞品因为好安装被夸。本品还卡在孔位。这是对照爆品时要单看的方面。</p>
+        <p class="note">点月份，看这个月评论在说什么。评论突然变多时，要把原话摆出来。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="slide" data-scene="board">
+    <p class="kicker">09 · 报表与搜索</p>
+    <h2>报表能点回原评，搜索能一次命中。</h2>
+    <div class="split">
+      <div>
+        <div class="stage" id="stage">
+          <div class="board" id="board">
+            <div class="bh">
+              <strong style="font-family:var(--serif)">各方向差评条数</strong>
+              <span class="mini">点柱子看原话</span>
+            </div>
+            <div class="bars">
+              <button type="button" class="col" data-aspect="亮度 · 137 条" data-cluster="刺眼" data-quotes="「躺下有点刺眼，希望能调暗一档。」「直视过去太亮，眼睛不舒服。」"><i style="--h:86%"></i><b>137</b><span>亮度</span></button>
+              <button type="button" class="col" data-aspect="安装 · 64 条" data-cluster="孔位难对" data-quotes="「打孔对不齐，装了两次。」「说明书和实际孔距对不上。」"><i style="--h:64%"></i><b>64</b><span>安装</span></button>
+              <button type="button" class="col" data-aspect="色温 · 48 条" data-cluster="偏冷" data-quotes="「灯光偏冷，没有暖光档。」「色温忽冷忽暖，希望能调。」"><i style="--h:48%"></i><b>48</b><span>色温</span></button>
+              <button type="button" class="col" data-aspect="售后 · 40 条" data-cluster="推诿" data-quotes="「客服来回推，换货拖了一周。」「申请退换，回复很慢。」"><i style="--h:40%"></i><b>40</b><span>售后</span></button>
+              <button type="button" class="col" data-aspect="频闪 · 28 条" data-cluster="能看见闪" data-quotes="「灯有频闪，晚上看着累。」「用手机拍能看到明显频闪。」"><i style="--h:28%"></i><b>28</b><span>频闪</span></button>
+            </div>
+            <p class="quote" style="margin-top:16px">柱子越高，这个方向的差评越多。亮度最多，有 137 条。点开后能看到刺眼、越来越暗、照不亮这些原话。</p>
+          </div>
+        </div>
+      </div>
+      <article class="card" style="align-self:center">
+        <p class="n">搜索</p>
+        <h3>一次命中条件</h3>
+        <div class="search" aria-label="搜索">
+          <span class="chip">近 30 天</span>
+          <span class="chip">京东</span>
+          <span class="chip">负向</span>
+          <span class="chip">竞品</span>
+          <span class="chip">刺眼</span>
+        </div>
+        <p style="margin-top:16px">按时间、平台、情感、竞品和说法一起收。字面不像的两句，靠向量找到一起。结果仍是原评，不是一段概述。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="slide" data-scene="source">
+    <p class="kicker">10 · 数据从哪来</p>
+    <h2>商品编号可从 Just One API 获取，五个平台都支持。</h2>
+    <div class="source-copy">
+      <p>没有编号时，进「商品」页按关键词查。查到的结果核对后再填进本品或竞品，不自动取第一条。</p>
+      <p>京东、淘宝、抖音、小红书、亚马逊都能查。编号填好后，再同步这五个平台的评论。</p>
+    </div>
+    <div class="source-shots">
+      <figure>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/07-product-lookup.png" alt="按关键词查出淘宝上的飞利浦客厅吸顶灯" />
+        </button>
+        <figcaption>按关键词查出商品，核对后再填入。</figcaption>
+      </figure>
+      <figure>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/08-product-ids.png" alt="本品和竞品在五个平台上已填入的商品编号" />
+        </button>
+        <figcaption>本品和竞品的编号，五个平台写在同一张表里。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">11 · 扩展</p>
+    <h2>品类、数据服务、模型，都能往外扩。</h2>
+    <div class="extend-grid">
+      <article>
+        <h3>品类</h3>
+        <p>换一套方面词典，就是另一个品类。灯具、家电、个护，走的是同一套洞察。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/05-aspect-dicts.png" alt="方面词典里的灯具、家电、个护" />
+        </button>
+      </article>
+      <article>
+        <h3>数据服务</h3>
+        <p>数据服务支持多供应商，凭证加密，调用费用记录留痕。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/04-justoneapi-site.png" alt="JustOneAPI 夜间模式" />
+        </button>
+      </article>
+      <article>
+        <h3>模型</h3>
+        <p>同一套模型，新品类直接复用。主模型不可用，备用接着上。</p>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/02-llm-purposes.png" alt="分析用途里的模型配置" />
+        </button>
+      </article>
+    </div>
+  </section>
+
+  <section class="slide">
+    <p class="kicker">12 · 价值与商业化</p>
+    <h2>数据进得来，AI 认得清，洞察按月交付。</h2>
+    <div class="grid2">
+      <article class="card">
+        <p class="n">价值</p>
+        <h3>数据 · AI · 洞察</h3>
+        <p>多站评论洗净入库是数据价值；方面识别与差评归并是 AI 支撑；按方面、按月输出可核对的洞察分析，句句点得回原评。</p>
+      </article>
+      <article class="card">
+        <p class="n">商业化</p>
+        <h3>品类洞察、爆品与舆情</h3>
+        <p>跨行业品牌品类洞察报告、同品类爆品分析、舆情分析。</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="slide finale" data-scene="finale">
+    <p class="kicker">13 · 收束</p>
+    <h1>人读不完的评论，<br/>收成能核对的月度洞察。</h1>
+    <div class="horizon">
+      <span>数据</span><span>方面</span><span>月份</span><span>原评</span>
+    </div>
+    <p class="lede">各站评论按方面归拢，每句判断都能点回原话，决策有据可依。</p>
+    <div class="meta"><span>产品洞察 · <b>刘凯熙</b></span></div>
+  </section>
+
+  <div class="mask" id="mask" hidden>
+    <div class="sheet" role="dialog" aria-modal="true">
+      <p class="kicker" id="sheet-aspect">亮度</p>
+      <h2 id="sheet-cluster">刺眼</h2>
+      <p class="quote" id="sheet-quotes"></p>
+      <button type="button" id="sheet-close">关闭</button>
+    </div>
+  </div>
+  <div class="foot">
+    <span id="pager">01 / 12</span>
+    <div class="dots" id="dots"></div>
+  </div>
+</div>
+<div class="zoom" id="zoom" hidden>
+  <img id="zoom-img" alt="" />
+</div>
+<script>
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const deck = document.getElementById("deck");
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = document.getElementById("dots");
+  const pager = document.getElementById("pager");
+  let index = 0;
+  let animating = false;
+
+  slides.forEach((_, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.addEventListener("click", () => go(i));
+    dots.appendChild(b);
+  });
+
+  function paint(i) {
+    dots.querySelectorAll("button").forEach((b, n) => b.classList.toggle("on", n === i));
+    pager.textContent = String(i + 1).padStart(2, "0") + " / " + String(slides.length).padStart(2, "0");
+    const scene = slides[i].dataset.scene || "";
+    deck.classList.toggle("talk", scene !== "hero" && scene !== "finale");
+    deck.classList.toggle("finale-on", scene === "finale");
+  }
+
+  function runTicks(slide) {
+    if (reduced) return;
+    slide.querySelectorAll(".tick").forEach((el) => {
+      const from = Number(el.dataset.from);
+      const to = Number(el.dataset.to);
+      const dec = Number(el.dataset.dec || 0);
+      const t0 = performance.now();
+      function frame(now) {
+        const p = Math.min(1, (now - t0) / 720);
+        const v = from + (to - from) * (1 - Math.pow(1 - p, 3));
+        el.textContent = dec ? v.toFixed(dec) : String(Math.round(v));
+        if (p < 1) requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    });
+  }
+
+  function go(n) {
+    n = Math.max(0, Math.min(slides.length - 1, n));
+    if (n === index || animating) return;
+    animating = true;
+    mask.hidden = true;
+    const prev = slides[index];
+    prev.classList.remove("on");
+    prev.classList.add("out");
+    index = n;
+    slides[index].classList.add("on");
+    paint(index);
+    runTicks(slides[index]);
+    setTimeout(() => { prev.classList.remove("out"); animating = false; }, reduced ? 0 : 560);
+    stopTime();
+  }
+
+  paint(0);
+
+  document.getElementById("full").onclick = () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+    else document.exitFullscreen();
+  };
+  const zoom = document.getElementById("zoom");
+  const zoomImg = document.getElementById("zoom-img");
+  function closeZoom() { zoom.hidden = true; zoomImg.removeAttribute("src"); }
+  document.querySelectorAll(".zoomable").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const img = btn.querySelector("img");
+      zoomImg.src = img.getAttribute("src");
+      zoomImg.alt = img.alt;
+      zoom.hidden = false;
+    });
+  });
+  zoom.addEventListener("click", closeZoom);
+
+  addEventListener("keydown", (e) => {
+    if (!zoom.hidden) {
+      if (e.key === "Escape") closeZoom();
+      e.preventDefault();
+      return;
+    }
+    if (["ArrowRight", "PageDown", " "].includes(e.key)) { e.preventDefault(); go(index + 1); }
+    if (["ArrowLeft", "PageUp", "Backspace"].includes(e.key)) { e.preventDefault(); go(index - 1); }
+    if (e.key === "Home") go(0);
+    if (e.key === "End") go(slides.length - 1);
+    if (e.key === "f" || e.key === "F") document.getElementById("full").click();
+  });
+  let sx = 0;
+  deck.addEventListener("pointerdown", (e) => { sx = e.clientX; });
+  deck.addEventListener("pointerup", (e) => {
+    if (e.target.closest("button, .mask")) return;
+    const d = e.clientX - sx;
+    if (Math.abs(d) > 70) go(index + (d < 0 ? 1 : -1));
+  });
+
+  const moods = [
+    ["6 月 · 评论量平稳", "亮度和安装都有零星差评，还看不出哪一类在变多。"],
+    ["8 月 · 竞品靠好安装被夸", "竞品因为好安装被夸。本品还卡在孔位。这是对照爆品时要单看的方面。"],
+    ["10 月 · 评论突然变多", "两天里评论明显变多，原话集中在「漏电」「跳闸」。这种时候要把原话摆出来。"],
+    ["11 月 · 回到这个月先改哪一类", "突发过去了。差评仍收成刺眼、越来越暗、照不亮，用来定这个月先改哪一类。"]
+  ];
+  const monthBtns = [...document.querySelectorAll("#months button")];
+  let moodTimer = 0;
+  let moodI = 1;
+  function showMood(i) {
+    moodI = i;
+    document.getElementById("mood-title").textContent = moods[i][0];
+    document.getElementById("mood-copy").textContent = moods[i][1];
+    monthBtns.forEach((b, n) => b.classList.toggle("on", n === i));
+    document.querySelectorAll("#spark i").forEach((bar, n) => {
+      bar.classList.toggle("on", n === i);
+    });
+  }
+  monthBtns.forEach((b) => b.onclick = () => { showMood(Number(b.dataset.i)); });
+  function startTime() {
+    stopTime();
+    if (reduced) return;
+    moodTimer = setInterval(() => showMood((moodI + 1) % moods.length), 2200);
+  }
+  function stopTime() { clearInterval(moodTimer); }
+
+  const dashPicks = {
+    glare: ["本月先改刺眼", "「躺下有点刺眼，希望能调暗一档。」"],
+    hole: ["安装先看孔位", "「打孔对不齐，装了两次。」"],
+    cold: ["色温里，偏冷最多", "「灯光偏冷，没有暖光档。」"],
+    alert: ["本月先改刺眼", "亮度负向变多。条数最多的是刺眼，所以先改这一类。"],
+    hit: ["本品卡在孔位", "爆品原话：「免打孔，租房也能装。」"],
+    burst: ["先核漏电、跳闸", "京东两日集中出现。「用了两天就跳闸。」"]
+  };
+  const dashTitle = document.getElementById("dash-title");
+  const dashQuote = document.getElementById("dash-quote");
+  if (dashTitle && dashQuote) {
+    document.querySelectorAll("[data-pick]").forEach((el) => {
+      el.addEventListener("click", () => {
+        const pair = dashPicks[el.dataset.pick];
+        dashTitle.textContent = pair[0];
+        dashQuote.textContent = pair[1];
+        dashQuote.style.animation = "none";
+        dashQuote.offsetHeight;
+        dashQuote.style.animation = reduced ? "none" : "quoteIn 0.35s both";
+        document.querySelectorAll("[data-pick]").forEach((n) => n.classList.toggle("on", n === el));
+      });
+    });
+  }
+
+  const mask = document.getElementById("mask");
+  document.querySelectorAll("button.col").forEach((col) => {
+    col.addEventListener("click", () => {
+      document.getElementById("sheet-aspect").textContent = col.dataset.aspect;
+      document.getElementById("sheet-cluster").textContent = col.dataset.cluster;
+      document.getElementById("sheet-quotes").textContent = col.dataset.quotes;
+      mask.hidden = false;
+    });
+  });
+  document.getElementById("sheet-close").onclick = () => { mask.hidden = true; };
+  mask.addEventListener("click", (e) => { if (e.target === mask) mask.hidden = true; });
+  addEventListener("keydown", (e) => { if (e.key === "Escape") mask.hidden = true; });
+
+  const board = document.getElementById("board");
+  const stage = document.getElementById("stage");
+  if (board && stage) {
+    stage.addEventListener("pointermove", (e) => {
+      if (reduced) return;
+      const r = stage.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      board.style.transform = "rotateX(" + (10 - y * 8) + "deg) rotateY(" + (-16 + x * 10) + "deg)";
+    });
+  }
+  const tilt = document.getElementById("tilt");
+  addEventListener("pointermove", (e) => {
+    if (reduced) return;
+    const r = deck.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    tilt.style.transform = "rotateX(" + (-y * 14) + "deg) rotateY(" + (x * 18) + "deg)";
+  });
+</script>
+</body>
+</html>
