@@ -2,16 +2,16 @@
   <div class="overview-charts">
     <div class="overview-stats">
       <div class="overview-stat">
-        <strong>{{ overview?.imported ?? 0 }}</strong>
-        <span>已导入</span>
+        <strong>{{ overview?.imported ?? 0 }} / {{ overview?.countedAll ?? 0 }}</strong>
+        <span>已导入 / 有效评论</span>
       </div>
       <div class="overview-stat">
         <strong>{{ overview?.counted ?? 0 }}</strong>
-        <span>有效评论</span>
+        <span>{{ monthPrefix }}有效评论</span>
       </div>
       <div class="overview-stat">
         <strong>{{ overview?.analyzed ?? 0 }}</strong>
-        <span>已分析</span>
+        <span>{{ monthPrefix }}已分析</span>
       </div>
     </div>
 
@@ -93,6 +93,7 @@ type AspectItem = { name: string; total: number; pos: number; neg: number; neu: 
 type MonthItem = { label: string; pos: number; neg: number; neu: number }
 type Overview = {
   imported: number
+  countedAll: number
   counted: number
   analyzed: number
   pos: number
@@ -104,6 +105,12 @@ type Overview = {
 
 const props = defineProps<{ overview: Overview | null; selectedMonth?: string }>()
 const emit = defineEmits<{ 'select-aspect': [name: string]; 'select-month': [month: string] }>()
+
+const monthPrefix = computed(() => {
+  const match = String(props.selectedMonth || '').match(/^(\d{4})-(\d{2})$/)
+  if (!match) return ''
+  return `${Number(match[2])}月`
+})
 
 const hasSentiment = computed(() => {
   const o = props.overview

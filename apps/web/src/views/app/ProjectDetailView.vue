@@ -340,7 +340,7 @@
 
     <el-card class="block">
       <template #header>评论概览</template>
-      <p class="muted">跟页头「洞察月份」联动：有效评论、情感与方面看该月。按月只展示有声量的月份，点月份切换洞察月；点方面条可看对应原评。</p>
+      <p class="muted">已导入是写进来的全部评论，有效评论是清洗后留下的，和列表上的评论条数一致。后面两个数跟页头「洞察月份」走，只看该月。按月只展示有声量的月份，点月份切换洞察月；点方面条可看对应原评。</p>
       <OverviewCharts
         :overview="overview"
         :selected-month="reportMonth"
@@ -417,7 +417,7 @@
 
     <el-card class="block">
       <template #header>分析流水线</template>
-      <p class="muted">同步完成后可一键清洗并分析。失败时状态下方会写清是分析服务没开、超时，还是没配模型已按词典，可点重试。点开评论左侧箭头可看方面-情感-原因和置信度。方面名必须落在词典或「其它」。</p>
+      <p class="muted">同步完成后可一键清洗并分析。会清洗全部评论，只分析还没有结果的新评论。改过方面词典后，到「更多」里点「仅分析」，会按新词典重算全部。失败时状态下方会写清是分析服务没开、超时，还是没配模型已按词典，可点重试。点开评论左侧箭头可看方面-情感-原因和置信度。方面名必须落在词典或「其它」。</p>
       <el-table :data="pipeline.records" class="mt" empty-text="还没有分析记录。">
         <el-table-column label="类型" min-width="120">
           <template #default="{ row }">{{ jobTypeLabel(row.type) }}</template>

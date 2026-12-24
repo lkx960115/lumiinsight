@@ -152,6 +152,7 @@ public class ReviewQueryService {
         }
         return ProjectOverview.builder()
                 .imported(imported)
+                .countedAll(allCounted.size())
                 .counted(counted.size())
                 .analyzed(analyzed)
                 .pos(pos)

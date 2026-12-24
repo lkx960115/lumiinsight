@@ -9,6 +9,7 @@ import java.util.List;
 @Builder
 public class ProjectOverview {
     private long imported;
+    private long countedAll;
     private long counted;
     private long analyzed;
     private long pos;

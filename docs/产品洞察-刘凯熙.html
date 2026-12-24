@@ -478,6 +478,51 @@
     color: var(--dim);
     font-size: max(12px, 1cqw);
   }
+  .slide[data-scene="source"] {
+    justify-content: flex-start;
+    padding-top: 4.4cqh;
+  }
+  .slide[data-scene="source"] h2 { max-width: none; }
+  .source-copy {
+    margin-top: 12px;
+    display: grid;
+    gap: 6px;
+  }
+  .source-copy p {
+    color: var(--muted);
+    font-size: max(15px, 1.18cqw);
+    line-height: 1.5;
+  }
+  .source-shots {
+    margin-top: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    align-items: stretch;
+  }
+  .source-shots figure {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  .source-shots .shot-frame {
+    aspect-ratio: 16 / 9;
+    width: 100%;
+    max-height: none;
+    height: auto;
+  }
+  .source-shots .shot-frame img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+  }
+  .source-shots figcaption {
+    color: var(--dim);
+    font-size: max(12px, 0.98cqw);
+    line-height: 1.4;
+  }
   .extend-grid {
     margin-top: var(--s5);
     display: grid;
@@ -533,8 +578,9 @@
   }
   .zoom[hidden] { display: none; }
   .zoom img {
-    max-width: min(92vw, 1400px);
-    max-height: 88vh;
+    max-width: min(94vw, 1680px);
+    max-height: 90vh;
+    image-rendering: auto;
     object-fit: contain;
     border-radius: 14px;
     box-shadow: 0 24px 80px rgba(0,0,0,0.55), 0 0 0 1px rgba(228,177,90,0.22);
@@ -695,7 +741,7 @@
   <section class="slide on" data-scene="hero">
     <p class="kicker">作品介绍 · 2026.11</p>
     <h1>产品洞察</h1>
-    <p class="lede">面向品牌的产品、运营和市场，自动聚合小红书、京东、淘宝、抖音等平台评论，生成单品/竞品口碑、痛点与趋势报告，辅助选品、改品、定价和营销。</p>
+    <p class="lede">面向品牌的产品、运营和市场，自动聚合小红书、京东、淘宝、抖音、亚马逊等平台评论，生成单品/竞品口碑、痛点与趋势报告，辅助选品、改品、定价和营销。</p>
     <div class="meta">
       <span>作者 <b>刘凯熙</b></span>
     </div>
@@ -745,7 +791,7 @@
     <p class="kicker">04 · 方法</p>
     <h2>从收评论到出洞察，一共六步。</h2>
     <div class="steps">
-      <div class="step"><p class="n">01</p><h3>自动获取</h3><p class="mini">京东、淘宝、抖音、小红书和海外站点的评论，多家数据源拉进同一张表。</p></div>
+      <div class="step"><p class="n">01</p><h3>自动获取</h3><p class="mini">京东、淘宝、抖音、小红书、亚马逊的评论，多家数据源拉进同一张表。</p></div>
       <div class="step"><p class="n">02</p><h3>规则洗净</h3><p class="mini">去重、去掉广告、手机号不回显。这一步主要靠规则。</p></div>
       <div class="step"><p class="n">03</p><h3>读方面</h3><p class="mini">词典定边界。模型认不同说法，例如「不够亮」和「越来越暗」都算亮度。</p></div>
       <div class="step"><p class="n">04</p><h3>挂回原评</h3><p class="mini">每句结论都能点回原文。点开能看到平台、时间和原话。</p></div>
@@ -904,20 +950,26 @@
     </div>
   </section>
 
-  <section class="slide">
+  <section class="slide" data-scene="source">
     <p class="kicker">10 · 数据从哪来</p>
-    <h2>评论经数据服务进库，可核对来源与联调状态。</h2>
-    <div class="pair-shot">
-      <div class="copy">
-        <p>系统接 Just One API 等数据服务：四平台评价按条计费，Token 加密落库，只显示末四位。</p>
-        <p>联调齐套后，在项目里填商品 ID，再点「同步各平台」拉评论。分析只认洗净后的有效评论。</p>
-      </div>
-      <div>
+    <h2>商品编号可从 Just One API 获取，五个平台都支持。</h2>
+    <div class="source-copy">
+      <p>没有编号时，进「商品」页按关键词查。查到的结果核对后再填进本品或竞品，不自动取第一条。</p>
+      <p>京东、淘宝、抖音、小红书、亚马逊都能查。编号填好后，再同步这五个平台的评论。</p>
+    </div>
+    <div class="source-shots">
+      <figure>
         <button type="button" class="shot-frame zoomable">
-          <img src="deck-shots/01-datasource-justone.png" alt="数据服务 Just One API 截图" />
+          <img src="deck-shots/07-product-lookup.png" alt="按关键词查出淘宝上的飞利浦客厅吸顶灯" />
         </button>
-        <p class="shot-cap">系统截图 · 数据服务 / Just One API</p>
-      </div>
+        <figcaption>按关键词查出商品，核对后再填入。</figcaption>
+      </figure>
+      <figure>
+        <button type="button" class="shot-frame zoomable">
+          <img src="deck-shots/08-product-ids.png" alt="本品和竞品在五个平台上已填入的商品编号" />
+        </button>
+        <figcaption>本品和竞品的编号，五个平台写在同一张表里。</figcaption>
+      </figure>
     </div>
   </section>
 

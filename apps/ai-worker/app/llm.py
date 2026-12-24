@@ -38,7 +38,7 @@ def chat_json(spec: dict[str, Any], user_content: str) -> tuple[dict[str, Any], 
     api_key = str(spec.get("apiKey") or "").strip()
     if not base or not model or not api_key:
         raise RuntimeError("模型配置不完整")
-    timeout = request_timeout(spec, default_ms=60000, floor=20, cap=90)
+    timeout = request_timeout(spec, default_ms=60000, floor=20, cap=120)
     messages = [
         {
             "role": "system",

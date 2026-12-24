@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import re
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 from app.clean import match_aspects
 from app.llm import add_usage, chat_json
+
+LLM_BATCH = 20
+LLM_WORKERS = 3
 
 CLAUSE_RE = re.compile(r"[，。；;,.!?！？]|不过|但是|但")
 
@@ -311,28 +315,42 @@ def copy_by_content(source: dict[Any, dict[str, Any]], reviews: list[dict[str, A
     return out
 
 
+def _analyze_batch(spec: dict[str, Any], batch: list[dict[str, Any]], names: list[str]) -> tuple[dict[str, Any] | None, dict[str, int]]:
+    usage = {"promptTokens": 0, "completionTokens": 0, "totalTokens": 0}
+    for _ in range(2):
+        try:
+            data, batch_usage = chat_json(spec, _llm_prompt(batch, names))
+            return data, batch_usage
+        except Exception:
+            continue
+    return None, usage
+
+
 def _analyze_with_llm(reviews: list[dict[str, Any]], names: list[str], spec: dict[str, Any]) -> tuple[dict[Any, dict[str, Any]], dict[str, int]]:
     out: dict[Any, dict[str, Any]] = {}
     usage = {"promptTokens": 0, "completionTokens": 0, "totalTokens": 0}
-    batch_size = 5
     unique = unique_reviews(reviews)
-    misses = 0
-    for i in range(0, len(unique), batch_size):
-        batch = unique[i : i + batch_size]
-        try:
-            data, batch_usage = chat_json(spec, _llm_prompt(batch, names))
+    batches = [unique[i : i + LLM_BATCH] for i in range(0, len(unique), LLM_BATCH)]
+    workers = min(LLM_WORKERS, max(1, len(batches)))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(_analyze_batch, spec, batch, names) for batch in batches]
+        for future in as_completed(futures):
+            data, batch_usage = future.result()
             usage = add_usage(usage, batch_usage)
-            misses = 0
-        except Exception:
-            misses += 1
-            if misses >= 2:
-                break
-            continue
-        items = data.get("items") if isinstance(data.get("items"), list) else []
-        for item in items:
-            if not isinstance(item, dict) or item.get("id") is None:
+            if not data:
                 continue
-            out[item.get("id")] = normalize_item(item, names, "llm")
+            items = data.get("items") if isinstance(data.get("items"), list) else []
+            for item in items:
+                if not isinstance(item, dict) or item.get("id") is None:
+                    continue
+                rid = item.get("id")
+                try:
+                    rid = int(rid)
+                except (TypeError, ValueError):
+                    pass
+                item = dict(item)
+                item["id"] = rid
+                out[rid] = normalize_item(item, names, "llm")
     return copy_by_content(out, reviews), usage
 
 

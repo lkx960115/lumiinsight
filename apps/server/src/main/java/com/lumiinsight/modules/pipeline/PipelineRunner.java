@@ -1,6 +1,7 @@
 package com.lumiinsight.modules.pipeline;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.lumiinsight.modules.dict.AspectDictService;
 import com.lumiinsight.modules.dict.entity.AspectDict;
 import com.lumiinsight.modules.evidence.EvidenceService;
@@ -187,48 +188,62 @@ public class PipelineRunner {
                 pipelineJobMapper.updateById(job);
                 return;
             }
-            List<Map<String, Object>> payload = new ArrayList<>();
+            List<Review> pending = new ArrayList<>();
             for (Review review : reviews) {
-                Map<String, Object> row = new HashMap<>();
-                row.put("id", review.getId());
-                row.put("content", review.getContent());
-                payload.add(row);
-            }
-            List<Map<String, Object>> aspects = aspectPayload(job.getProjectId());
-            List<Map<String, Object>> specs = llmRuntimeService.workerSpecs("absa");
-            int total = payload.size();
-            log.info("分析送出评论 {} 条 jobId={} 可用模型 {} 每批 {}", total, job.getId(), specs.size(), PIPELINE_BATCH);
-            int done = 0;
-            int aspectCount = 0;
-            boolean anyLlm = false;
-            boolean loggedMiss = false;
-            String modelExtra = "";
-            for (int from = 0; from < total; from += PIPELINE_BATCH) {
-                int to = Math.min(from + PIPELINE_BATCH, total);
-                progress(job, "正在分析情感与方面（已完成 " + done + " / " + total + "）");
-                Map<String, Object> result = analyzeChunk(job, payload.subList(from, to), aspects, specs, loggedMiss);
-                if (result != null && Boolean.TRUE.equals(result.get("_loggedMiss"))) {
-                    loggedMiss = true;
-                    result.remove("_loggedMiss");
+                if (review.getSentiment() == null || review.getSentiment().isBlank()) {
+                    pending.add(review);
                 }
-                if (usedLlm(result)) {
-                    anyLlm = true;
-                    if (modelExtra.isEmpty() && result.get("_modelExtra") != null) {
-                        modelExtra = String.valueOf(result.get("_modelExtra"));
+            }
+            boolean full = "ANALYZE".equals(job.getType());
+            List<Review> targets = full ? reviews : pending;
+            String analyzeMsg;
+            if (targets.isEmpty()) {
+                analyzeMsg = "没有新评论需要分析，已沿用上次结果";
+            } else {
+                List<Map<String, Object>> payload = new ArrayList<>();
+                for (Review review : targets) {
+                    Map<String, Object> row = new HashMap<>();
+                    row.put("id", review.getId());
+                    row.put("content", review.getContent());
+                    payload.add(row);
+                }
+                List<Map<String, Object>> aspects = aspectPayload(job.getProjectId());
+                List<Map<String, Object>> specs = llmRuntimeService.workerSpecs("absa");
+                int total = payload.size();
+                String verb = full ? "正在分析情感与方面" : "正在分析新评论";
+                log.info("分析送出评论 {} 条 jobId={} 可用模型 {} 每批 {} 全量 {}", total, job.getId(), specs.size(), PIPELINE_BATCH, full);
+                int done = 0;
+                int aspectCount = 0;
+                boolean anyLlm = false;
+                boolean loggedMiss = false;
+                String modelExtra = "";
+                for (int from = 0; from < total; from += PIPELINE_BATCH) {
+                    int to = Math.min(from + PIPELINE_BATCH, total);
+                    progress(job, verb + "（已完成 " + done + " / " + total + "）");
+                    Map<String, Object> result = analyzeChunk(job, payload.subList(from, to), aspects, specs, loggedMiss);
+                    if (result != null && Boolean.TRUE.equals(result.get("_loggedMiss"))) {
+                        loggedMiss = true;
+                        result.remove("_loggedMiss");
                     }
+                    if (usedLlm(result)) {
+                        anyLlm = true;
+                        if (modelExtra.isEmpty() && result.get("_modelExtra") != null) {
+                            modelExtra = String.valueOf(result.get("_modelExtra"));
+                        }
+                    }
+                    if (result != null) {
+                        result.remove("_modelExtra");
+                    }
+                    List<Long> reviewIds = applyAnalyzeResult(job.getProjectId(), result);
+                    evidenceService.replaceForReviews(job.getProjectId(), reviewIds);
+                    aspectCount += toInt(result == null ? null : result.get("aspectCount"));
+                    done = to;
                 }
-                if (result != null) {
-                    result.remove("_modelExtra");
-                }
-                List<Long> reviewIds = applyAnalyzeResult(job.getProjectId(), result);
-                evidenceService.replaceForReviews(job.getProjectId(), reviewIds);
-                aspectCount += toInt(result == null ? null : result.get("aspectCount"));
-                done = to;
+                String how = anyLlm
+                        ? "已走模型"
+                        : (specs.isEmpty() ? "未配置模型，已按词典" : "模型无结果，已按词典");
+                analyzeMsg = (full ? "分析完成：" : "新评论分析完成：") + done + " 条，方面 " + aspectCount + " 条（" + how + "）" + modelExtra;
             }
-            String how = anyLlm
-                    ? "已走模型"
-                    : (specs.isEmpty() ? "未配置模型，已按词典" : "模型无结果，已按词典");
-            String analyzeMsg = "分析完成：" + done + " 条，方面 " + aspectCount + " 条（" + how + "）" + modelExtra;
             job.setStatus(JobStatus.INDEXING.name());
             progress(job, "正在建立检索");
             String indexMsg = reviewIndexService.indexProject(job.getId(), job.getProjectId(), msg -> progress(job, msg));
@@ -396,9 +411,11 @@ public class PipelineRunner {
             if (review == null || !projectId.equals(review.getProjectId())) {
                 continue;
             }
+            String before = review.getContent() == null ? "" : review.getContent();
             if (item.get("content") != null) {
                 review.setContent(String.valueOf(item.get("content")));
             }
+            boolean contentChanged = item.get("content") != null && !before.equals(String.valueOf(item.get("content")));
             Object tags = item.get("tags");
             if (tags instanceof List<?> list) {
                 review.setCleanTags(list.stream().map(String::valueOf).collect(Collectors.joining(",")));
@@ -416,6 +433,22 @@ public class PipelineRunner {
                 review.setAspectHits(String.valueOf(hits));
             }
             reviewMapper.updateById(review);
+            if (contentChanged) {
+                reviewMapper.update(
+                        null,
+                        new LambdaUpdateWrapper<Review>()
+                                .eq(Review::getId, id)
+                                .set(Review::getSentiment, null)
+                                .set(Review::getSentimentReason, null)
+                                .set(Review::getSentimentConfidence, null)
+                                .set(Review::getAnalyzeSource, null)
+                );
+                reviewAspectMapper.delete(
+                        new LambdaQueryWrapper<ReviewAspect>()
+                                .eq(ReviewAspect::getProjectId, projectId)
+                                .eq(ReviewAspect::getReviewId, id)
+                );
+            }
         }
     }
 

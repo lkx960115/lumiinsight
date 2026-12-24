@@ -3,7 +3,7 @@
     <div class="page-head">
       <div>
         <h2>方面词典</h2>
-        <p class="muted">换一套方面词典就是另一个品类。改词后请到项目里重新清洗并分析。</p>
+        <p class="muted">换一套方面词典就是另一个品类。改词后请到项目里点「仅分析」，按新词典重算全部评论。</p>
       </div>
       <div class="page-actions">
         <el-button v-permission="'admin:dict:edit'" text @click="openPack()">新品类</el-button>
@@ -248,7 +248,7 @@ async function saveAspect() {
   }
   if (form.id) await http.put(`/admin/dicts/aspects/${form.id}`, payload)
   else await http.post('/admin/dicts/aspects', payload)
-  ElMessage.success('已保存，请到项目里重新清洗并分析')
+  ElMessage.success('已保存，请到项目里点「仅分析」')
   visible.value = false
   await loadPacks()
   await loadAspects()

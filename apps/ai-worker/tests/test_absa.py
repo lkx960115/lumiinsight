@@ -173,6 +173,80 @@ class AbsaTest(unittest.TestCase):
         self.assertEqual("pos", copied[2]["sentiment"])
         self.assertEqual(2, copied[2]["id"])
 
+    def test_llm_batches_are_larger_and_parallel(self):
+        import threading
+        import time
+        from unittest.mock import patch
+
+        calls = []
+        lock = threading.Lock()
+        active = 0
+        peak = 0
+
+        def fake(spec, prompt):
+            nonlocal active, peak
+            ids = []
+            for line in prompt.splitlines():
+                if line.startswith("[") and "]" in line:
+                    ids.append(int(line[1:line.index("]")]))
+            with lock:
+                calls.append(list(ids))
+                active += 1
+                peak = max(peak, active)
+            time.sleep(0.05)
+            with lock:
+                active -= 1
+            items = [
+                {
+                    "id": rid,
+                    "sentiment": "pos",
+                    "confidence": 0.8,
+                    "reason": "够用",
+                    "aspects": [{"name": "亮度", "sentiment": "pos", "reason": "够用", "confidence": 0.8}],
+                }
+                for rid in ids
+            ]
+            return {"items": items}, {"promptTokens": 1, "completionTokens": 1, "totalTokens": 2}
+
+        rows = [{"id": i, "content": "亮度够用 " + str(i)} for i in range(1, 46)]
+        with patch("app.absa.chat_json", side_effect=fake):
+            result = analyze_reviews(rows, ASPECTS, {"apiKey": "x", "baseUrl": "http://example", "model": "m"})
+        self.assertEqual(45, len(result["items"]))
+        self.assertEqual(3, len(calls))
+        self.assertTrue(all(len(batch) <= 20 for batch in calls))
+        self.assertGreaterEqual(peak, 2)
+        self.assertTrue(all(item["source"] == "llm" for item in result["items"]))
+
+    def test_failed_llm_batch_falls_back_without_dropping_others(self):
+        from unittest.mock import patch
+
+        def fake(spec, prompt):
+            if any(line.startswith("[1] ") for line in prompt.splitlines()):
+                raise RuntimeError("boom")
+            ids = []
+            for line in prompt.splitlines():
+                if line.startswith("[") and "]" in line:
+                    ids.append(int(line[1:line.index("]")]))
+            items = [
+                {
+                    "id": rid,
+                    "sentiment": "pos",
+                    "confidence": 0.8,
+                    "reason": "够用",
+                    "aspects": [{"name": "亮度", "sentiment": "pos", "reason": "够用", "confidence": 0.8}],
+                }
+                for rid in ids
+            ]
+            return {"items": items}, {"promptTokens": 1, "completionTokens": 1, "totalTokens": 2}
+
+        rows = [{"id": i, "content": "亮度够用 " + str(i)} for i in range(1, 26)]
+        with patch("app.absa.chat_json", side_effect=fake):
+            result = analyze_reviews(rows, ASPECTS, {"apiKey": "x", "baseUrl": "http://example", "model": "m"})
+        by_id = {item["id"]: item for item in result["items"]}
+        self.assertEqual("rule", by_id[1]["source"])
+        self.assertEqual("llm", by_id[21]["source"])
+        self.assertEqual(25, len(result["items"]))
+
 
 if __name__ == "__main__":
     unittest.main()
